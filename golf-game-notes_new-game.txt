@@ -1203,3 +1203,50 @@ https://www.youtube.com/watch?v=Kz2rD2QrBiY&list=PLSR2vNOypvs6LusmsqUek8_uIQyeI1
 # Dialogue system
 # Quest system
 https://www.youtube.com/playlist?list=PLSR2vNOypvs5yLsbqZc0e6RdqNnP1eGIc
+
+
+### Tasks for Claude?
+- Review path finding for any inefficiencies or performance gains
+- - - should dots be used? Burst? ECS? whatever?
+- Review Actions and how they work. Should they be redesigned
+- - - want actions to be able to support alt actions, sub actions, able to take multiple targets if certain abilities are used and so on
+- Review body mods and body mod components
+- - - How mods update stats. Is that done well?
+- - - review inventory system for issues
+- - - - - - can it be reused later for things like looting an enemy?
+- The stats system should be reviewed and refined
+- same with the noise system
+- Whole "is unit visible" to your unit or teammates should also be redone or reviewed at least
+- Gameplay stuff:
+- - - Enemy units to have "jobs"/"tasks"
+- - - - - - areas to patrol, guard
+- - - - - - task can change from events. Go search for enemies. Investigate sound. Alert teammates, whatever
+- - - When gameplay starts, players should be able to move repeatedly without turn system
+- - - - - - still limited in move distance by the move action
+- - - - - - however, "turns" haven't started yet, so no real action cost
+- - - The turn system won't start until:
+- - - - - - Player "engages" with the enemy
+- - - - - - Enemy engages with player
+- - - - - - Both the Player and Enemy have units that make visual contact with each other
+- - - - - - The turns should not start just because an opposing goblin was spotted either visually or by noise
+- - - - - - - - - Player is alerted if one of their units sees or hears an enemy
+- - - - - - - - - - - - in singleplayer, game would pause for player decision to engage or not?
+- - - - - - - - - Player can continue taking actions until the enemy spots them as well. They can move units to plan an ambush. Have the spotter unit wait until help arrives, then engage, or just avoid that area entirely
+- - - - - - - - - AI will behave similarly. As player takes actions, AI does its guard/patrol actions. If it sees or hears a player unit, the ai will decide if they want to immediately engage (turns start), wait and observe, call in help from other AI units, etc.
+- - - - - - - - - Team that first engages takes their turn first
+- - - - - - - - - - - - When the two teams spot each other, FriendlyUnitA makes visual contact with EnemyUnitA, who also makes visual contact with the Friendly Unit
+- - - - - - - - - - - - - - - tie goes to player. For multiplayer, track who actually "saw" who first. If that can't be done or is still a tie, coin flip
+- - - - - - - - - Actions that would force engagement:
+- - - - - - - - - - - - Shooting, throwing grenade at, hacking a unit, or otherwise directly engaging with an opposing unit
+- - - - - - The "turns" can also end if all the units of one side of the engagement are completely frozen
+- - - - - - - - - Player engages with enemy. Enemy has one unit nearby, and the rest far away
+- - - - - - - - - Player engages by shooting enemy. Fully freezes their body
+- - - - - - - - - - - - When the first shoot action is taken, turns are started
+- - - - - - - - - - - - after the enemy is completely frozen, game checks
+- - - - - - - - - - - - - - - Are there any other enemy units that can see or hear any of the player's units?
+- - - - - - - - - - - - - - - - - - If no, return to turn-less actions
+- - - - - - - - - - - - - - - - - - if yes, stay in turn mode
+- - - - - - - - - - - - - - - - - - opposing units can start out having "seen or heard" a player unit. However, if they go a full turn no longer being able to see or hear any opposing units, they no longer have "contact"
+- - - - - - - - - - - - - - - - - - - - - if all opposing units have lost contact, or never had contact, then turns end
+- - - - - - Freezing heads can become more important
+- - - - - - - - - AI units cannot "call for help" if their head is frozen. Makes it a good opening target to isolate enemy units from their team and their team's help

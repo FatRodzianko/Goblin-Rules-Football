@@ -48,6 +48,9 @@ x Golf
 - - - - - - players play until they are knocked out of the game - either fired too many times or wasted
 - - - - - - last player standing "wins"
 - - - - - - - - - maybe also do eliminations at certain stages, like fall guys. Every other round players are eliminated based on total stunt score?
+- Hockey
+- - - "Ice Hockey" for NES - https://www.reddit.com/r/hockey/comments/1y1bdcy/the_most_intense_hockey_match_ever/
+- - - then obviously games like NHL 94
 
 ### Misc. Game Ideas
 - "Reverse Pokemon"

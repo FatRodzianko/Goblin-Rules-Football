@@ -259,10 +259,11 @@ public class DevDirectConnect : MonoBehaviour
             LobbyManager.instance.StartGame();
         }
 
-        if (_jitterAmplitudeMs > 0f && InstanceFinder.TransportManager != null
-            && (InstanceFinder.ServerManager.Started || InstanceFinder.ClientManager.Started))
+        NetworkManager jitterNetworkManager = _jitterAmplitudeMs > 0f ? ActiveNetworkManager.Get() : null;
+        if (jitterNetworkManager != null
+            && (jitterNetworkManager.ServerManager.Started || jitterNetworkManager.ClientManager.Started))
         {
-            FishNet.Managing.Transporting.LatencySimulator simulator = InstanceFinder.TransportManager.LatencySimulator;
+            FishNet.Managing.Transporting.LatencySimulator simulator = jitterNetworkManager.TransportManager.LatencySimulator;
             simulator.SetEnabled(true);
             if (_jitterSessionStart < 0f)
                 _jitterSessionStart = Time.realtimeSinceStartup;
@@ -539,14 +540,13 @@ public class DevDirectConnect : MonoBehaviour
     // host is skipped: its round trip to itself says nothing.
     void DrawPing()
     {
-        if (FishNet.InstanceFinder.ServerManager == null || FishNet.InstanceFinder.ServerManager.Started)
-            return;
-        if (FishNet.InstanceFinder.ClientManager == null || !FishNet.InstanceFinder.ClientManager.Started)
+        NetworkManager networkManager = ActiveNetworkManager.Get();
+        if (networkManager == null || networkManager.ServerManager.Started || !networkManager.ClientManager.Started)
             return;
         // "buf" appears while AdaptiveRemoteSmoothing holds the drawing buffer above the prefab value.
         string buffer = AdaptiveRemoteSmoothing.CurrentInterpolation != AdaptiveRemoteSmoothing.BaseInterpolation
             ? "  buf " + AdaptiveRemoteSmoothing.CurrentInterpolation : "";
-        GUI.Label(new Rect(Screen.width - 160f, 5f, 155f, 22f), "ping " + FishNet.InstanceFinder.TimeManager.RoundTripTime + " ms" + buffer);
+        GUI.Label(new Rect(Screen.width - 160f, 5f, 155f, 22f), "ping " + networkManager.TimeManager.RoundTripTime + " ms" + buffer);
     }
     void StartDevClient()
     {

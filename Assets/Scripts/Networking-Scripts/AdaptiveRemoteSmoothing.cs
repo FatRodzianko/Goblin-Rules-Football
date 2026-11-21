@@ -76,8 +76,9 @@ public class AdaptiveRemoteSmoothing : MonoBehaviour
             return;
         _nextSampleTime = Time.unscaledTime + SampleIntervalSeconds;
 
-        bool isServer = InstanceFinder.ServerManager != null && InstanceFinder.ServerManager.Started;
-        bool isClient = InstanceFinder.ClientManager != null && InstanceFinder.ClientManager.Started;
+        FishNet.Managing.NetworkManager networkManager = ActiveNetworkManager.Get();
+        bool isServer = networkManager != null && networkManager.ServerManager.Started;
+        bool isClient = networkManager != null && networkManager.ClientManager.Started;
         if (!isServer && !isClient)
         {
             EndSession();
@@ -98,7 +99,7 @@ public class AdaptiveRemoteSmoothing : MonoBehaviour
         }
         else
         {
-            AddSample(InstanceFinder.TimeManager.RoundTripTime);
+            AddSample(networkManager.TimeManager.RoundTripTime);
         }
 
         if (_samples.Count < 4)
