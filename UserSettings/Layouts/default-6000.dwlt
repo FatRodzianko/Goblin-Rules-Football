@@ -267,7 +267,7 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 1
   m_Script: {fileID: 12006, guid: 0000000000000000e000000000000000, type: 0}
-  m_Name: ProjectBrowser
+  m_Name: ConsoleWindow
   m_EditorClassIdentifier: 
   m_Children: []
   m_Position:
@@ -276,16 +276,16 @@ MonoBehaviour:
     y: 934
     width: 2032
     height: 367
-  m_MinSize: {x: 231, y: 276}
-  m_MaxSize: {x: 10001, y: 10026}
-  m_ActualView: {fileID: 23}
+  m_MinSize: {x: 101, y: 126}
+  m_MaxSize: {x: 4001, y: 4026}
+  m_ActualView: {fileID: 24}
   m_Panes:
   - {fileID: 23}
   - {fileID: 24}
   - {fileID: 25}
   - {fileID: 26}
-  m_Selected: 0
-  m_LastSelected: 1
+  m_Selected: 1
+  m_LastSelected: 0
 --- !u!114 &12
 MonoBehaviour:
   m_ObjectHideFlags: 52
@@ -633,7 +633,7 @@ MonoBehaviour:
   m_UseMipMap: 0
   m_VSyncEnabled: 0
   m_Gizmos: 0
-  m_Stats: 0
+  m_Stats: 1
   m_SelectedSizes: 09000000000000000000000000000000000000000000000000000000000000000000000000000000
   m_ZoomArea:
     m_HRangeLocked: 0
@@ -729,6 +729,7 @@ MonoBehaviour:
       m_LastClickedID:
         m_Data: 0
       m_ExpandedIDs:
+      - m_Data: -1564
       - m_Data: -594
       m_RenameOverlay:
         m_UserAcceptedRename: 0
@@ -12376,7 +12377,7 @@ MonoBehaviour:
   m_Pos:
     serializedVersion: 2
     x: 0
-    y: 958
+    y: 1013
     width: 2031
     height: 341
   m_SerializedDataModeController:
@@ -12403,7 +12404,7 @@ MonoBehaviour:
     m_SkipHidden: 0
     m_SearchArea: 1
     m_Folders:
-    - Assets/Sprites/pixel-art-stuff/logo-stuff
+    - Assets/Scenes
     m_Globs: []
     m_ProductIds: 
     m_AnyWithAssetOrigin: 0
@@ -12413,77 +12414,75 @@ MonoBehaviour:
   m_ViewMode: 1
   m_StartGridSize: 16
   m_LastFolders:
-  - Assets/Sprites/pixel-art-stuff/logo-stuff
+  - Assets/Scenes
   m_LastFoldersGridSize: 16
   m_LastProjectPath: C:\Users\murph\Desktop\Unity-gamedev-stuff\grf\grf\Goblin-Rules-Football
   m_LockTracker:
     m_IsLocked: 0
   m_LastLocalAssetsSearchArea: 1
   m_FolderTreeState:
-    scrollPos: {x: 0, y: 767}
+    scrollPos: {x: 0, y: 120}
     m_SelectedIDs:
-    - m_Data: 80490
+    - m_Data: 80342
     m_LastClickedID:
-      m_Data: 80490
+      m_Data: 80342
     m_ExpandedIDs:
     - m_Data: 0
-    - m_Data: 72202
-    - m_Data: 72204
-    - m_Data: 72206
-    - m_Data: 72208
-    - m_Data: 72210
-    - m_Data: 72212
-    - m_Data: 72214
-    - m_Data: 72216
-    - m_Data: 72218
-    - m_Data: 72220
-    - m_Data: 72222
-    - m_Data: 72224
-    - m_Data: 72226
-    - m_Data: 72228
-    - m_Data: 72230
-    - m_Data: 72232
-    - m_Data: 72234
-    - m_Data: 72236
-    - m_Data: 72238
-    - m_Data: 72240
-    - m_Data: 72242
-    - m_Data: 72244
-    - m_Data: 72246
-    - m_Data: 72248
-    - m_Data: 72250
-    - m_Data: 72252
-    - m_Data: 72254
-    - m_Data: 72256
-    - m_Data: 72258
-    - m_Data: 72260
-    - m_Data: 72262
-    - m_Data: 72264
-    - m_Data: 72266
-    - m_Data: 72268
-    - m_Data: 72270
-    - m_Data: 72272
-    - m_Data: 72274
-    - m_Data: 72276
-    - m_Data: 72278
-    - m_Data: 72280
-    - m_Data: 72282
-    - m_Data: 72284
-    - m_Data: 72286
-    - m_Data: 72288
-    - m_Data: 72290
-    - m_Data: 72292
-    - m_Data: 72294
-    - m_Data: 72296
-    - m_Data: 72298
-    - m_Data: 72300
-    - m_Data: 72302
-    - m_Data: 72304
-    - m_Data: 72306
-    - m_Data: 72308
-    - m_Data: 72310
-    - m_Data: 72312
-    - m_Data: 72314
+    - m_Data: 66468
+    - m_Data: 66470
+    - m_Data: 66472
+    - m_Data: 66474
+    - m_Data: 66476
+    - m_Data: 66478
+    - m_Data: 66480
+    - m_Data: 66482
+    - m_Data: 66484
+    - m_Data: 66486
+    - m_Data: 66488
+    - m_Data: 66490
+    - m_Data: 66492
+    - m_Data: 66494
+    - m_Data: 66496
+    - m_Data: 66498
+    - m_Data: 66500
+    - m_Data: 66502
+    - m_Data: 66504
+    - m_Data: 66506
+    - m_Data: 66508
+    - m_Data: 66510
+    - m_Data: 66512
+    - m_Data: 66514
+    - m_Data: 66516
+    - m_Data: 66518
+    - m_Data: 66520
+    - m_Data: 66522
+    - m_Data: 66524
+    - m_Data: 66526
+    - m_Data: 66528
+    - m_Data: 66530
+    - m_Data: 66532
+    - m_Data: 66534
+    - m_Data: 66536
+    - m_Data: 66538
+    - m_Data: 66540
+    - m_Data: 66542
+    - m_Data: 66544
+    - m_Data: 66546
+    - m_Data: 66548
+    - m_Data: 66550
+    - m_Data: 66552
+    - m_Data: 66554
+    - m_Data: 66556
+    - m_Data: 66558
+    - m_Data: 66560
+    - m_Data: 66562
+    - m_Data: 66564
+    - m_Data: 66566
+    - m_Data: 66568
+    - m_Data: 66570
+    - m_Data: 66572
+    - m_Data: 66574
+    - m_Data: 66576
     m_RenameOverlay:
       m_UserAcceptedRename: 0
       m_Name: 
@@ -12516,63 +12515,61 @@ MonoBehaviour:
       m_Data: 0
     m_ExpandedIDs:
     - m_Data: 0
-    - m_Data: 72202
-    - m_Data: 72204
-    - m_Data: 72206
-    - m_Data: 72208
-    - m_Data: 72210
-    - m_Data: 72212
-    - m_Data: 72214
-    - m_Data: 72216
-    - m_Data: 72218
-    - m_Data: 72220
-    - m_Data: 72222
-    - m_Data: 72224
-    - m_Data: 72226
-    - m_Data: 72228
-    - m_Data: 72230
-    - m_Data: 72232
-    - m_Data: 72234
-    - m_Data: 72236
-    - m_Data: 72238
-    - m_Data: 72240
-    - m_Data: 72242
-    - m_Data: 72244
-    - m_Data: 72246
-    - m_Data: 72248
-    - m_Data: 72250
-    - m_Data: 72252
-    - m_Data: 72254
-    - m_Data: 72256
-    - m_Data: 72258
-    - m_Data: 72260
-    - m_Data: 72262
-    - m_Data: 72264
-    - m_Data: 72266
-    - m_Data: 72268
-    - m_Data: 72270
-    - m_Data: 72272
-    - m_Data: 72274
-    - m_Data: 72276
-    - m_Data: 72278
-    - m_Data: 72280
-    - m_Data: 72282
-    - m_Data: 72284
-    - m_Data: 72286
-    - m_Data: 72288
-    - m_Data: 72290
-    - m_Data: 72292
-    - m_Data: 72294
-    - m_Data: 72296
-    - m_Data: 72298
-    - m_Data: 72300
-    - m_Data: 72302
-    - m_Data: 72304
-    - m_Data: 72306
-    - m_Data: 72308
-    - m_Data: 72310
-    - m_Data: 72312
-    - m_Data: 72314
+    - m_Data: 66468
+    - m_Data: 66470
+    - m_Data: 66472
+    - m_Data: 66474
+    - m_Data: 66476
+    - m_Data: 66478
+    - m_Data: 66480
+    - m_Data: 66482
+    - m_Data: 66484
+    - m_Data: 66486
+    - m_Data: 66488
+    - m_Data: 66490
+    - m_Data: 66492
+    - m_Data: 66494
+    - m_Data: 66496
+    - m_Data: 66498
+    - m_Data: 66500
+    - m_Data: 66502
+    - m_Data: 66504
+    - m_Data: 66506
+    - m_Data: 66508
+    - m_Data: 66510
+    - m_Data: 66512
+    - m_Data: 66514
+    - m_Data: 66516
+    - m_Data: 66518
+    - m_Data: 66520
+    - m_Data: 66522
+    - m_Data: 66524
+    - m_Data: 66526
+    - m_Data: 66528
+    - m_Data: 66530
+    - m_Data: 66532
+    - m_Data: 66534
+    - m_Data: 66536
+    - m_Data: 66538
+    - m_Data: 66540
+    - m_Data: 66542
+    - m_Data: 66544
+    - m_Data: 66546
+    - m_Data: 66548
+    - m_Data: 66550
+    - m_Data: 66552
+    - m_Data: 66554
+    - m_Data: 66556
+    - m_Data: 66558
+    - m_Data: 66560
+    - m_Data: 66562
+    - m_Data: 66564
+    - m_Data: 66566
+    - m_Data: 66568
+    - m_Data: 66570
+    - m_Data: 66572
+    - m_Data: 66574
+    - m_Data: 66576
     m_RenameOverlay:
       m_UserAcceptedRename: 0
       m_Name: 
@@ -12599,8 +12596,9 @@ MonoBehaviour:
       m_Icon: {fileID: 0}
       m_ResourceFile: 
   m_ListAreaState:
-    m_SelectedInstanceIDs: []
-    m_LastClickedInstanceID: 0
+    m_SelectedInstanceIDs:
+    - m_Data: 81274
+    m_LastClickedInstanceID: 81274
     m_HadKeyboardFocusLastEvent: 0
     m_ExpandedInstanceIDs: []
     m_RenameOverlay:
@@ -12654,7 +12652,7 @@ MonoBehaviour:
   m_Pos:
     serializedVersion: 2
     x: 0
-    y: 1013
+    y: 958
     width: 2031
     height: 341
   m_SerializedDataModeController:

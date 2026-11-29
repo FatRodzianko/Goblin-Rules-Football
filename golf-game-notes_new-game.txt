@@ -1091,8 +1091,8 @@ x Moving items between inventory and equipped inventory
 - - - - - - - - - - - - - - - - - - - - x 5 - 3 = 2
 - - - - - - - - - - - - - - - - - - - - x List<EquippedItemLayOutGroup>[2] is the 3rd group
 - - - - - - - - - - - - - - - - - x <BodyPart, List<EquippedItemLayOutGroup> _equippedItemSlotLocations[bodyPart][1]
-- - - When an inventory item is selected, highlight the equipped item slots related to that body part (if there are any)
-- - - - - - If user double clicks to equip an item, and there is no room at that equipped item slot to equip, flash the equipped item slots red?
+- - x When an inventory item is selected, highlight the equipped item slots related to that body part (if there are any)
+- - - - - x If user double clicks to equip an item, and there is no room at that equipped item slot to equip, flash the equipped item slots red?
 - Comparing item with equipped item
 - - - When an inventory item is selected (and it is equippable), show a comparison to any relevant equipped items
 - - - - - - Check the inventory item's body body, get the relevant body part inventory

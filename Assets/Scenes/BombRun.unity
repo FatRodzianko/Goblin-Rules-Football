@@ -50738,9 +50738,9 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 960967091}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 146, y: -25}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &541203492
@@ -51527,9 +51527,9 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 1549723672}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 56, y: -25}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &755668054
@@ -53002,9 +53002,9 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 1549723672}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 136, y: -25}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &964453958
@@ -53291,6 +53291,10 @@ PrefabInstance:
     - target: {fileID: 7264715035245749945, guid: 23117ea8b4743bf4ca5899b0431754d1, type: 3}
       propertyPath: m_Name
       value: InventoryTypeButton
+      objectReference: {fileID: 0}
+    - target: {fileID: 7264715036639408183, guid: 23117ea8b4743bf4ca5899b0431754d1, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -55353,6 +55357,10 @@ PrefabInstance:
       propertyPath: m_fontSize
       value: 11.15
       objectReference: {fileID: 0}
+    - target: {fileID: 7264715036639408183, guid: 23117ea8b4743bf4ca5899b0431754d1, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -55693,6 +55701,10 @@ PrefabInstance:
       propertyPath: m_RootOrder
       value: 3
       objectReference: {fileID: 0}
+    - target: {fileID: 2312856976209308427, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
+      objectReference: {fileID: 0}
     - target: {fileID: 2415257781689489062, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_Name
       value: ActionButtonUI (1)
@@ -55780,6 +55792,10 @@ PrefabInstance:
     - target: {fileID: 2415257781689489063, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2415257781989852403, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
       objectReference: {fileID: 0}
     - target: {fileID: 2699087910621333649, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_AnchorMax.x
@@ -56934,6 +56950,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1126424393}
     m_Modifications:
+    - target: {fileID: 2312856976209308427, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
+      objectReference: {fileID: 0}
     - target: {fileID: 2415257781689489062, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_Name
       value: ActionButtonUI
@@ -57021,6 +57041,10 @@ PrefabInstance:
     - target: {fileID: 2415257781689489063, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2415257781989852403, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
       objectReference: {fileID: 0}
     - target: {fileID: 2699087910621333649, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_AnchorMax.x
@@ -57626,6 +57650,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 1126424393}
     m_Modifications:
+    - target: {fileID: 2312856976209308427, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
+      objectReference: {fileID: 0}
     - target: {fileID: 2415257781689489062, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_Name
       value: ActionButtonUI (2)
@@ -57713,6 +57741,10 @@ PrefabInstance:
     - target: {fileID: 2415257781689489063, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 2415257781989852403, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
+      propertyPath: 'm_ActiveFontFeatures.Array.data[0]'
+      value: 1801810542
       objectReference: {fileID: 0}
     - target: {fileID: 2699087910621333649, guid: 9aaaf5c62ac1db149b0a2b79c3be407a, type: 3}
       propertyPath: m_AnchorMax.x
@@ -58113,9 +58145,9 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 960967091}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0, y: 1}
-  m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 46, y: -25}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 0, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2060845098
@@ -59104,7 +59136,7 @@ MonoBehaviour:
   m_charWidthMaxAdj: 0
   m_TextWrappingMode: 1
   m_wordWrappingRatios: 0.4
-  m_overflowMode: 1
+  m_overflowMode: 3
   m_linkedTextComponent: {fileID: 0}
   parentLinkedComponent: {fileID: 0}
   m_enableKerning: 1
