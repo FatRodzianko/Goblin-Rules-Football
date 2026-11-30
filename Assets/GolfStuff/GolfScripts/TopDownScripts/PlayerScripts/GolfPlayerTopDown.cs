@@ -87,7 +87,9 @@ public class GolfPlayerTopDown : NetworkBehaviour
     public float aimLeftRight = 0f;
     public Vector2 perpendicular;
     public float turnRate = 0.5f;
-    float _zoomOutTurnModifier = 1.0f;
+    // Sideways aim moves this many times faster while the camera is zoomed out, where the course is
+    // drawn far smaller.
+    const float ZoomedOutTurnModifier = 5f;
     float distanceUpDown = 0f;
     [SerializeField] float _changeDistanceRate = 5f;
 
@@ -234,6 +236,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     [Header("controls")]
     [SerializeField] public bool PromptPlayerControls = false;
     [SerializeField] bool _aimingActionsEnabled = false;
+    bool _zoomOutAimEnabled = false;
 
     private void Awake()
     {
@@ -859,7 +862,9 @@ public class GolfPlayerTopDown : NetworkBehaviour
             perpendicular *= -1f;
 
         turnRate = 5.5f / (hitDistance + 0.1f);
-        Vector2 newDir = hitDirection + perpendicular * Time.deltaTime * turnRate * _zoomOutTurnModifier;
+        // Read from the camera itself: other players' swings zoom this machine's camera back in.
+        float zoomModifier = _cameraViewHole != null && _cameraViewHole.IsCameraZoomedOut ? ZoomedOutTurnModifier : 1f;
+        Vector2 newDir = hitDirection + perpendicular * Time.deltaTime * turnRate * zoomModifier;
         Vector3 newTargetPos = MyBall.transform.position + (Vector3)(newDir.normalized * hitDistance);
 
         // check if the new target is within the bounds of the camera bounding box
@@ -1301,7 +1306,10 @@ public class GolfPlayerTopDown : NetworkBehaviour
         if (_cameraViewHole.IsCameraZoomedOut)
         {
             _cameraViewHole.ZoomOutCamera();
-            EnableZoomOutAim(_cameraViewHole.IsCameraZoomedOut);
+            // This is another player's object, so its own EnableZoomOutAim would do nothing here. The
+            // zoomed out aiming to switch off belongs to this machine's player.
+            if (GameplayManagerTopDownGolf.instance != null && GameplayManagerTopDownGolf.instance.LocalGolfPlayer != null)
+                GameplayManagerTopDownGolf.instance.LocalGolfPlayer.ResetEnableZoomOutAim(false);
         }
     }
     void ResetIconPositions()
@@ -4147,6 +4155,10 @@ public class GolfPlayerTopDown : NetworkBehaviour
         if (!this.IsOwner)
             return;
         Debug.Log("EnableAimingActions: player: " + this.PlayerName + ":" + enable.ToString());
+        // Every handler below is added with +=, so enabling again while enabled would make each press
+        // act twice.
+        if (enable && _aimingActionsEnabled)
+            return;
         _aimingActionsEnabled = enable;
         if (enable)
         {
@@ -4356,16 +4368,18 @@ public class GolfPlayerTopDown : NetworkBehaviour
         Debug.Log("EnableZoomOutAim: " + enable.ToString());
         if (enable)
         {
+            // Subscribed with +=, so enabling twice would handle every click twice.
+            if (_zoomOutAimEnabled)
+                return;
             InputManagerGolf.Controls.AimingActions.ZoomOutAim.Enable();
             InputManagerGolf.Controls.AimingActions.ZoomOutAim.performed += ZoomOutAim;
-            this._zoomOutTurnModifier = 5f;
         }
         else
         {
             InputManagerGolf.Controls.AimingActions.ZoomOutAim.Disable();
             InputManagerGolf.Controls.AimingActions.ZoomOutAim.performed -= ZoomOutAim;
-            this._zoomOutTurnModifier = 1f;
         }
+        _zoomOutAimEnabled = enable;
     }
     void ZoomOutAim(InputAction.CallbackContext context)
     {
@@ -4536,7 +4550,6 @@ public class GolfPlayerTopDown : NetworkBehaviour
         EnableCancelHit(false);
         EnableStartHit(false);
 
-        EnableAimingActions(true);
         CanPlayerUsePowerUp();
     }
     void EnableStartHit(bool enable)
