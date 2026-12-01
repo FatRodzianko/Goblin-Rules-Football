@@ -7,9 +7,9 @@ using UnityEngine;
 // A bot is an ordinary NetworkPlayer owned by the host with IsBot set before it spawns.
 public static class GolfBots
 {
-    // One bot per name, so there can never be more bots than names.
-    static readonly string[] BotNames = { "Putts McCoy", "Jeremy Irons", "Wedge Stevenson" };
-    public static int MaxBots => BotNames.Length;
+    // Each bot takes a name no one in the lobby is using, so there must be at least MaxBots names.
+    static readonly string[] BotNames = { "Putts McCoy", "Jeremy Irons", "Wedge Stevenson", "Carl Driver" };
+    public const int MaxBots = 3;
 
     // One colour per name, so a bot looks the same in every game it plays.
     static readonly Color[] BotBallColors =
@@ -17,6 +17,7 @@ public static class GolfBots
         new Color(1f, 0.55f, 0.1f),
         new Color(0.6f, 0.3f, 1f),
         new Color(0.2f, 0.85f, 0.85f),
+        new Color(1f, 0.4f, 0.7f),
     };
 
     // Whether the host may add another bot now. Bots take no Steam lobby seat, but every golfer counts towards

@@ -42,6 +42,8 @@ public class NetworkPlayer : NetworkBehaviour
     [SerializeField] GameObject _playerUICanvas;
     [SerializeField] Button _readyButton;
     [SerializeField] Button _startGameButton;
+    // Shown beside Start Game, where Disconnect sits before everyone is ready. Outside UIHolder, which hides then.
+    [SerializeField] private Button _unreadyButton;
     [SerializeField] private TMP_InputField _playerNameInput;
     [SerializeField] Button _submitPlayerNameButton;
     [SerializeField] TextMeshProUGUI _welcomeText;
@@ -82,6 +84,9 @@ public class NetworkPlayer : NetworkBehaviour
     [SerializeField] NetworkManager _networkManager;
 
     private bool _isWatchingLobbyForBots = false;
+    // The local person's Esc opens the menu from this player only while in the lobby; once the game starts the
+    // golfer subscribes the same shared action, and both answering would open and close the menu on one press.
+    private bool _isListeningForEscMenu = false;
 
     private void Awake()
     {
@@ -90,6 +95,8 @@ public class NetworkPlayer : NetworkBehaviour
         _syncIsReady.OnChange += SyncIsReady;
         _syncPlayerName.OnChange += SyncPlayerName;
         _syncBotDifficulty.OnChange += SyncBotDifficulty;
+        if (_unreadyButton != null)
+            _unreadyButton.onClick.AddListener(PlayerUnready);
     }
     // Start is called before the first frame update
     void Start()
@@ -188,6 +195,8 @@ public class NetworkPlayer : NetworkBehaviour
             SetPlayerName();
             _ballColorPicker.GetPlayerPrefValues();
             SetPlayerSteamID();
+            if (!MapMakerDropInSession.IsActive)
+                ListenForEscMenu(true);
             if (IsServerStarted && LobbyManagerGolf.instance != null)
             {
                 LobbyManagerGolf.instance.LobbyPlayersChanged += RefreshAddBotRow;
@@ -208,6 +217,7 @@ public class NetworkPlayer : NetworkBehaviour
         }
 
         _startGameButton.gameObject.SetActive(false);
+        SetUnreadyButtonVisible(false);
         SpawnLobbyPlayerListItem();
         if (LobbyHostMigration.instance != null)
             LobbyHostMigration.instance.RememberGolfLobby(null);
@@ -218,6 +228,9 @@ public class NetworkPlayer : NetworkBehaviour
         if (_isWatchingLobbyForBots && LobbyManagerGolf.instance != null)
             LobbyManagerGolf.instance.LobbyPlayersChanged -= RefreshAddBotRow;
         _isWatchingLobbyForBots = false;
+        // The game never started, so no golfer took the action over; leave it off as it was found.
+        if (_isListeningForEscMenu)
+            ListenForEscMenu(false, disableAction: true);
         if (_addBotRow != null)
             Destroy(_addBotRow.gameObject);
         LobbyManagerGolf.instance.RemoveLobbyPlayerListItem(_myLobbyPlayerListObject);
@@ -262,6 +275,21 @@ public class NetworkPlayer : NetworkBehaviour
         this.IsReady = !this.IsReady;
         CheckIfHostCanStartGame();
 
+    }
+    // The host's Unready button. Sets rather than toggles, so a second click before the reply can't ready up again.
+    public void PlayerUnready()
+    {
+        if (!this.IsLocalHuman)
+            return;
+        CmdPlayerUnready();
+    }
+    [ServerRpc]
+    void CmdPlayerUnready()
+    {
+        if (GolfLobbySettings.instance != null && GolfLobbySettings.instance.HasGameStarted)
+            return;
+        this.IsReady = false;
+        CheckIfHostCanStartGame();
     }
     [Server]
     public void CheckIfHostCanStartGame()
@@ -354,6 +382,7 @@ public class NetworkPlayer : NetworkBehaviour
 
         _uiHolder.SetActive(false);
         _startGameButton.gameObject.SetActive(true);
+        SetUnreadyButtonVisible(true);
 
     }
     [TargetRpc]
@@ -363,6 +392,37 @@ public class NetworkPlayer : NetworkBehaviour
             return;
         _uiHolder.SetActive(true);
         _startGameButton.gameObject.SetActive(false);
+        SetUnreadyButtonVisible(false);
+    }
+    void SetUnreadyButtonVisible(bool visible)
+    {
+        if (_unreadyButton != null)
+            _unreadyButton.gameObject.SetActive(visible);
+    }
+    // Esc in the lobby, for the person at this machine. The action is one shared instance, so only the local human's
+    // player subscribes. Handing over to the golfer at game start leaves the action enabled for it.
+    void ListenForEscMenu(bool listen, bool disableAction = false)
+    {
+        if (listen)
+        {
+            if (_isListeningForEscMenu || !this.IsLocalHuman)
+                return;
+            InputManagerGolf.Controls.Misc.EscMenu.Enable();
+            InputManagerGolf.Controls.Misc.EscMenu.performed += OpenEscMenuFromLobby;
+            _isListeningForEscMenu = true;
+            return;
+        }
+        if (!_isListeningForEscMenu)
+            return;
+        InputManagerGolf.Controls.Misc.EscMenu.performed -= OpenEscMenuFromLobby;
+        if (disableAction)
+            InputManagerGolf.Controls.Misc.EscMenu.Disable();
+        _isListeningForEscMenu = false;
+    }
+    void OpenEscMenuFromLobby(UnityEngine.InputSystem.InputAction.CallbackContext context)
+    {
+        if (GolfEscMenuManager.instance != null)
+            GolfEscMenuManager.instance.OpenOrCloseEscMenu();
     }
 
     // The Add Bot button. The host's own player asks; the server checks the limits again.
@@ -455,6 +515,12 @@ public class NetworkPlayer : NetworkBehaviour
     {
         if (!this.IsHostInitialized)
             return;
+        // Someone can unready while the host's click is on its way.
+        if (!AreAllPlayersReady())
+        {
+            CheckIfHostCanStartGame();
+            return;
+        }
         SteamLobby.instance.SetGameStatusToInGame();
         SpawnGolfPlayerObjectsForEachPlayer();
         GameplayManagerTopDownGolf.instance.HostStartGame(base.Owner);
@@ -496,6 +562,7 @@ public class NetworkPlayer : NetworkBehaviour
         if (!this.IsLocalHuman)
             return;
         GolfLobbySettings.instance.HasGameStarted = true;
+        ListenForEscMenu(false);
         _playerUICanvas.SetActive(false);
         LobbyManagerGolf.instance.HideUIStuff();
         GameObject networkingTestHudObject = GameObject.FindGameObjectWithTag("NetworkingTestHud");

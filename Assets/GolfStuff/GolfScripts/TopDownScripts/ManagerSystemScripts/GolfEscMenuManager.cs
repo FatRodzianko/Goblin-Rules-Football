@@ -17,6 +17,8 @@ public class GolfEscMenuManager : MonoBehaviour
     [SerializeField] Button _turnMusicOnOffButton;
     [SerializeField] GameObject _escMenuBasePanel;
     [SerializeField] GameObject _settingsPanel;
+    // The menu also opens in the lobby, before there is a game to return to.
+    [SerializeField] private TextMeshProUGUI _returnButtonText;
     // Start is called before the first frame update
     private void Awake()
     {
@@ -63,12 +65,20 @@ public class GolfEscMenuManager : MonoBehaviour
         {
             InputManagerGolf.Controls.UI.Enable();
             SetMusicOnOffButtonText();
+            SetReturnButtonText();
             _escMenuCanvas.SetActive(true);
             IsMenuOpen = true;
             _escMenuBasePanel.SetActive(true);
             _settingsPanel.SetActive(false);
             IsSettingsMenuOpen = false;
         }
+    }
+    void SetReturnButtonText()
+    {
+        if (_returnButtonText == null)
+            return;
+        bool inLobby = GolfLobbySettings.instance != null && !GolfLobbySettings.instance.HasGameStarted;
+        _returnButtonText.text = inLobby ? "Return To Lobby" : "Return To Game";
     }
     void SetMusicOnOffButtonText()
     {

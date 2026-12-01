@@ -4492,6 +4492,7 @@ MonoBehaviour:
   _turnMusicOnOffButton: {fileID: 7692052249481395111}
   _escMenuBasePanel: {fileID: 723691197314702443}
   _settingsPanel: {fileID: 6113102598544272479}
+  _returnButtonText: {fileID: 8490169195652968812}
 --- !u!1 &5865645590993618168
 GameObject:
   m_ObjectHideFlags: 0
