@@ -89,6 +89,26 @@ public class GolfPlayerTopDown : NetworkBehaviour
     Vector3 _previousLandingTargetPosition; // used for tracking the landing sprite position for players who don't own this object
     Vector3 _newLandingTargetPosition;
 
+    // One physics step of the owner's aim, as a viewer receives it.
+    struct AimStep
+    {
+        public float Distance;
+        public float Angle;
+        public float TopSpin;
+        public Vector2 Direction;
+        public float SideSpin;
+    }
+    // A viewer replays the owner's aim steps one per physics step, the owner's own pace, a few steps behind. Applying
+    // each on arrival would move the landing target, and the camera that follows it, in network-timed jumps.
+    readonly Queue<AimStep> _remoteAimSteps = new Queue<AimStep>();
+    bool _isReplayingRemoteAim = false;
+    bool _isCatchingUpRemoteAim = false;
+    int _remoteAimStepsWaited = 0;
+    // Physics steps a fresh run of aim steps waits before replay starts: the buffer that absorbs late packets.
+    const int RemoteAimDelaySteps = 5;
+    // Past this many queued steps a viewer replays two per physics step until it is back down to the delay.
+    const int RemoteAimCatchUpSteps = 10;
+
     [Header("Line Renderers")]
     [SerializeField] LineRenderer trajectoryLineObject;
     [SerializeField] LineRenderer trajectoryShadowLineObject;
@@ -803,6 +823,33 @@ public class GolfPlayerTopDown : NetworkBehaviour
                 ChangeHitDistance(_previousAimMovement.y);
             }
         }
+        else
+        {
+            ReplayRemoteAimStep();
+        }
+        RedrawAimIfChanged();
+        // allow player to move the ball when they use the rocket power up?
+        if (this.IsOwner && this.MyBall.isHit)
+        {
+            if (!this.UsedPowerupThisTurn || this.UsedPowerUpType != "rocket")
+                return;
+            if (!this._canUseRocketPower)
+            {
+                MyBall.SetPlayerUsingRocket(false);
+                return;
+            }
+            //_rocketMove.x = Input.GetAxisRaw("Horizontal");
+            //_rocketMove.y = Input.GetAxisRaw("Vertical");
+            if (_rocketMove == Vector2.zero)
+            {
+                MyBall.SetPlayerUsingRocket(false);
+                return;
+            }
+            this.MyBall.MoveBallWithRocketPowerUp(_rocketMove.normalized, _rocketBoost);
+        }
+    }
+    void RedrawAimIfChanged()
+    {
         if ((hitDistance != previousHitDistance || hitAngle != previousHitAngle || hitTopSpin != previousHitTopSpin || hitDirection != previousHitDirection || hitLeftOrRightspin != previousHitLeftOrRightSpin) && (!MyBall.isHit && !MyBall.isBouncing && !MyBall.isRolling && IsPlayersTurn))
         {
             // Get the trajaectory line
@@ -830,25 +877,6 @@ public class GolfPlayerTopDown : NetworkBehaviour
             if (base.IsOwner)
                 CmdUpdateHitValuesForOtherPlayers(hitDistance, hitAngle, hitTopSpin, hitDirection, hitLeftOrRightspin);
         }
-        // allow player to move the ball when they use the rocket power up?
-        if (this.IsOwner && this.MyBall.isHit)
-        {
-            if (!this.UsedPowerupThisTurn || this.UsedPowerUpType != "rocket")
-                return;
-            if (!this._canUseRocketPower)
-            {
-                MyBall.SetPlayerUsingRocket(false);
-                return;
-            }
-            //_rocketMove.x = Input.GetAxisRaw("Horizontal");
-            //_rocketMove.y = Input.GetAxisRaw("Vertical");
-            if (_rocketMove == Vector2.zero)
-            {
-                MyBall.SetPlayerUsingRocket(false);
-                return;
-            }
-            this.MyBall.MoveBallWithRocketPowerUp(_rocketMove.normalized, _rocketBoost);
-        }
     }
     [ServerRpc]
     void CmdUpdateHitValuesForOtherPlayers(float newDist, float newAngle, float newTopSpin, Vector2 newHitDir, float newLeftOrRightSpin)
@@ -858,16 +886,63 @@ public class GolfPlayerTopDown : NetworkBehaviour
     [ObserversRpc(ExcludeOwner = true)]
     void RpcUpdateHitValuesForOtherPlayers(float newDist, float newAngle, float newTopSpin, Vector2 newHitDir, float newLeftOrRightSpin)
     {
-        if (hitDistance != newDist)
-            hitDistance = newDist;
-        if (hitAngle != newAngle)
-            hitAngle = newAngle;
-        if (hitTopSpin != newTopSpin)
-            hitTopSpin = newTopSpin;
-        if (hitDirection != newHitDir)
-            hitDirection = newHitDir;
-        if (hitLeftOrRightspin != newLeftOrRightSpin)
-            hitLeftOrRightspin = newLeftOrRightSpin;
+        // The owner sends at most one of these per physics step, on a reliable ordered channel, so each is one step
+        // of its aim, in order. FixedUpdate replays them.
+        _remoteAimSteps.Enqueue(new AimStep
+        {
+            Distance = newDist,
+            Angle = newAngle,
+            TopSpin = newTopSpin,
+            Direction = newHitDir,
+            SideSpin = newLeftOrRightSpin
+        });
+    }
+    void ReplayRemoteAimStep()
+    {
+        if (_remoteAimSteps.Count == 0)
+        {
+            // Run out: either the owner stopped moving the aim, or packets are late. Either way the next step
+            // waits out the delay again, which rebuilds the buffer.
+            _isReplayingRemoteAim = false;
+            _isCatchingUpRemoteAim = false;
+            _remoteAimStepsWaited = 0;
+            return;
+        }
+        if (!_isReplayingRemoteAim)
+        {
+            _remoteAimStepsWaited++;
+            if (_remoteAimStepsWaited < RemoteAimDelaySteps && _remoteAimSteps.Count < RemoteAimDelaySteps)
+                return;
+            _isReplayingRemoteAim = true;
+        }
+        ApplyAimStep(_remoteAimSteps.Dequeue());
+
+        if (_remoteAimSteps.Count > RemoteAimCatchUpSteps)
+            _isCatchingUpRemoteAim = true;
+        else if (_remoteAimSteps.Count <= RemoteAimDelaySteps)
+            _isCatchingUpRemoteAim = false;
+        if (_isCatchingUpRemoteAim && _remoteAimSteps.Count > 0)
+            ApplyAimStep(_remoteAimSteps.Dequeue());
+    }
+    // Applies and draws every queued aim step at once. Needed before a viewer's camera leaves the landing target:
+    // the redraw points the camera at the landing target, so a step replayed after the camera moved would pull it back.
+    void FlushRemoteAimSteps()
+    {
+        while (_remoteAimSteps.Count > 0)
+            ApplyAimStep(_remoteAimSteps.Dequeue());
+        _isReplayingRemoteAim = false;
+        _isCatchingUpRemoteAim = false;
+        _remoteAimStepsWaited = 0;
+        if (MyBall)
+            RedrawAimIfChanged();
+    }
+    void ApplyAimStep(AimStep step)
+    {
+        hitDistance = step.Distance;
+        hitAngle = step.Angle;
+        hitTopSpin = step.TopSpin;
+        hitDirection = step.Direction;
+        hitLeftOrRightspin = step.SideSpin;
     }
     [ServerRpc]
     void CmdTellPlayersToEnableOrDisableLineObjects(bool enable)
@@ -3102,6 +3177,8 @@ public class GolfPlayerTopDown : NetworkBehaviour
     [ObserversRpc(ExcludeOwner = true)]
     void RpcSetCameraOnMyBallForOtherPlayers()
     {
+        // The owner has finished aiming, and its last aim steps arrived before this on the same ordered channel.
+        FlushRemoteAimSteps();
         UpdateCameraFollowTarget(MyBall.MyBallObject);
     }
     [ObserversRpc]
