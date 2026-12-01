@@ -54,6 +54,12 @@ public class PipeMiniGolfScript : MonoBehaviour
     float _movePercentage = 0f;
     float _distanceTraveled = 0f;
 
+    // A ball faster than this pops back out of the entry, as it would out of a cup.
+    public const float MaxEntrySpeed = 2f;
+    public float SpriteRadius => _mySpriteRadius;
+    // Where the ball comes out: the end of its path through the pipe.
+    public Vector3 ExitPoint => _wayPoints != null && _wayPoints.Length > 0 ? _wayPoints[_wayPoints.Length - 1] : ExitPipeExitPoint;
+
     private void Awake()
     {
         
@@ -155,7 +161,7 @@ public class PipeMiniGolfScript : MonoBehaviour
         // save the ball's current speed and direction
         this._ballSpeedOnEntry = golfBallScript.speedMetersPerSecond;
 
-        if (this._ballSpeedOnEntry > 2f)
+        if (this._ballSpeedOnEntry > MaxEntrySpeed)
         {
             Debug.Log("PipeMiniGolfScript: OnTriggerEnter2D: ball is moving too fast to go down hole. Bounce ball out of hole? Ball speed: " + this._ballSpeedOnEntry.ToString());
             //golfBallScript.BounceOutOfHole((0.0625f * 1.5f), (0.0625f * 3f));
@@ -230,12 +236,25 @@ public class PipeMiniGolfScript : MonoBehaviour
     }
     float GetExitSpeed(float entrySpeed)
     {
-        float exitSpeed = entrySpeed;
-
-        //exitSpeed += (0.1f * _ballDistanceToTravel);
-        exitSpeed += ExitSpeedAddition;
-
-        return exitSpeed;
+        return ExitSpeedFor(entrySpeed);
+    }
+    public float ExitSpeedFor(float entrySpeed)
+    {
+        return entrySpeed + ExitSpeedAddition;
+    }
+    // The angle between the ball's path and the line to the pipe's centre where it first touches the pipe. A ball
+    // that comes in at an angle leaves turned a little from the exit pipe's own direction.
+    public float EntryAngle(Vector2 ballDirection, Vector2 contactPoint)
+    {
+        Vector2 dirFromContactToHole = ((Vector2)PipeCollider.bounds.center - contactPoint).normalized;
+        return Vector2.Angle(dirFromContactToHole, ballDirection);
+    }
+    public Vector2 ExitDirectionFor(float entryAngle)
+    {
+        if (entryAngle == 0)
+            return ExitPipeDirection;
+        Quaternion rotation = Quaternion.AngleAxis(entryAngle / 20, Vector3.forward);
+        return (rotation * ExitPipeDirection).normalized;
     }
     float GetExitFinalVelocity(float initialVelocity, float acceleration, float distanceTraveled)
     {
@@ -283,9 +302,8 @@ public class PipeMiniGolfScript : MonoBehaviour
 
         // third version
         //Vector2 directionFromHoleToContactPoint = (contactPoint - (Vector2)this.transform.position).normalized;
-        Vector2 dirFromContactToHole = ((Vector2)PipeCollider.bounds.center - contactPoint).normalized;
-        float shotAngle = Vector2.Angle(dirFromContactToHole, ballDirection);
-        Debug.Log("GetAngleOfShotIntoHole: shot angle: " + shotAngle.ToString() + " contact point: " + contactPoint.ToString() + " ball direction: " + ballDirection.ToString() + " dirFromContactToHole: " + dirFromContactToHole.ToString());
+        float shotAngle = EntryAngle(ballDirection, contactPoint);
+        Debug.Log("GetAngleOfShotIntoHole: shot angle: " + shotAngle.ToString() + " contact point: " + contactPoint.ToString() + " ball direction: " + ballDirection.ToString());
         return shotAngle;
     }
     Vector2 GetAdjustedExitDirectionFromEntryAngle(Vector2 exitDir, float entryAngle)
@@ -293,8 +311,7 @@ public class PipeMiniGolfScript : MonoBehaviour
         if (entryAngle == 0)
             return exitDir;
 
-        var rotation = Quaternion.AngleAxis((entryAngle / 20), Vector3.forward);
-        Vector2 newDir = (rotation * exitDir).normalized;
+        Vector2 newDir = ExitDirectionFor(entryAngle);
         Debug.Log("GetAdjustedExitDirectionFromEntryAngle: new direction: " + newDir.ToString() + " original direction: " + exitDir.ToString() + " entry angle: " + entryAngle.ToString());
 
         return newDir;

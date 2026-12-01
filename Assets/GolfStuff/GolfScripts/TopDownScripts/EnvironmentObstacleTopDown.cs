@@ -53,6 +53,16 @@ public class EnvironmentObstacleTopDown : MonoBehaviour
     [Header("Spawn Protection")]
     bool _spawnProtection = true;
 
+    // Something a flying ball bounces back off when it passes below the top: trees, walls, crates, statues. Not the
+    // flag, which only matters right at the cup, and not the balloons, hoops, tubes or mines, which do their own thing.
+    public bool BlocksBallInFlight => !_isHoleFlag && !_isBalloon && !_isSpinningHoop && !_isTube && !_isLandMine && !_isLandMineInnerCircle;
+    // A rolling ball bounces off the same things a flying one does.
+    public bool BouncesRollingBall => BlocksBallInFlight;
+    // The bounce modifier a ball on the ground gets.
+    public float RollingBounceModifier => _isStatue ? _bounceModifier : GetBounceModifier(0f);
+    // The statue this is, or null. A ball that hits a statue hard enough breaks it and carries on.
+    public Statue Statue => _isStatue ? _myStatue : null;
+
     // Start is called before the first frame update
     void Start()
     {

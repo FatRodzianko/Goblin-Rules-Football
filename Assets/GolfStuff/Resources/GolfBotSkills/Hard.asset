@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4879ca376ff3424390c697204ae2b83, type: 3}
+  m_Name: Hard
+  m_EditorClassIdentifier: Assembly-CSharp::GolfBotSkill
+  _thinkSeconds: {x: 0.8, y: 1.8}
+  _aimSweepDegreesPerSecond: 75
+  _confirmSeconds: {x: 0.3, y: 0.8}
+  _browseChance: 0.2
+  _reAimChance: 0.08
+  _windPowerMisread: 0.03
+  _windDirectionMisreadDegrees: 2
+  _slopeMisread: 0.05
+  _forgetRainChance: 0
+  _correction: 0.7
+  _powerErrorSigma: 0.2
+  _accuracyErrorSigma: 0.18
+  _pressure: 1.1
+  _shankChance: 0
+  _lightningSkipChance: 0.8
+  _mulliganIfDistanceKeptAbove: 0.9

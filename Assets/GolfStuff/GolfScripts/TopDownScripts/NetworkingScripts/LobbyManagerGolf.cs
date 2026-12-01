@@ -17,6 +17,25 @@ public class LobbyManagerGolf : MonoBehaviour
     [SerializeField] GameObject _lobbyPlayersPanel;
     [SerializeField] GameObject _lobbyListContent;
     [SerializeField] List<GolfPlayerListItem> _lobbyPlayerListItems = new List<GolfPlayerListItem>();
+    // The host's Add Bot row. It is not a player, so it is kept out of _lobbyPlayerListItems and below every row.
+    GameObject _addBotRow;
+
+    // Raised whenever a row is added or removed, so the host's Add Bot button can follow the count.
+    public event Action LobbyPlayersChanged;
+    public int PlayerCount => _lobbyPlayerListItems.Count;
+    public int BotCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (GolfPlayerListItem item in _lobbyPlayerListItems)
+            {
+                if (item != null && item.IsBot)
+                    count++;
+            }
+            return count;
+        }
+    }
 
     private void Awake()
     {
@@ -49,6 +68,15 @@ public class LobbyManagerGolf : MonoBehaviour
             _lobbyPlayerListItems.Add(playerListItem);
         newPlayerListItem.transform.SetParent(this._lobbyListContent.transform, false);
         newPlayerListItem.GetComponent<RectTransform>().localScale = new Vector3(1f, 1f, 1f);
+        if (_addBotRow != null)
+            _addBotRow.transform.SetAsLastSibling();
+        LobbyPlayersChanged?.Invoke();
+    }
+    public void PlaceAddBotRow(GameObject addBotRow)
+    {
+        _addBotRow = addBotRow;
+        addBotRow.transform.SetParent(_lobbyListContent.transform, false);
+        addBotRow.transform.SetAsLastSibling();
     }
     public void RemoveLobbyPlayerListItem(GameObject newPlayerListItem)
     {
@@ -56,6 +84,7 @@ public class LobbyManagerGolf : MonoBehaviour
         if (newPlayerListItem == null)
         {
             _lobbyPlayerListItems.RemoveAll(item => item == null);
+            LobbyPlayersChanged?.Invoke();
             return;
         }
         try
@@ -65,6 +94,7 @@ public class LobbyManagerGolf : MonoBehaviour
                 _lobbyPlayerListItems.Remove(playerListItem);
 
             Destroy(newPlayerListItem);
+            LobbyPlayersChanged?.Invoke();
         }
         catch (Exception e)
         {

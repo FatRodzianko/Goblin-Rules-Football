@@ -1,0 +1,30 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b4879ca376ff3424390c697204ae2b83, type: 3}
+  m_Name: Easy
+  m_EditorClassIdentifier: Assembly-CSharp::GolfBotSkill
+  _thinkSeconds: {x: 1.5, y: 3.5}
+  _aimSweepDegreesPerSecond: 45
+  _confirmSeconds: {x: 0.6, y: 1.4}
+  _browseChance: 0.4
+  _reAimChance: 0.15
+  _windPowerMisread: 0.3
+  _windDirectionMisreadDegrees: 15
+  _slopeMisread: 0.45
+  _forgetRainChance: 0.3
+  _correction: 0.3
+  _powerErrorSigma: 0.6
+  _accuracyErrorSigma: 0.5
+  _pressure: 1.6
+  _shankChance: 0.04
+  _lightningSkipChance: 0.3
+  _mulliganIfDistanceKeptAbove: 0.75

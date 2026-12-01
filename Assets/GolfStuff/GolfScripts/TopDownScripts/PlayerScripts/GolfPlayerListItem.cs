@@ -19,6 +19,18 @@ public class GolfPlayerListItem : MonoBehaviour
     [SerializeField] Color readyColor;
     [SerializeField] Color notReadyColor;
     [SerializeField] private Image _ballColorIcon;
+    // Shown in the avatar slot for a bot, which has no Steam account to fetch one from. playerAvatar is a RawImage, so
+    // this is the sprite's texture rather than the sprite.
+    [SerializeField] private Texture _botAvatar;
+    // Shown only on the host's rows for bots, in the ready status's place.
+    [SerializeField] private Button _removeBotButton;
+    // Shown only on the host's rows for bots, before the kick button: cycles the bot's difficulty.
+    [SerializeField] private Button _botDifficultyButton;
+    [SerializeField] private TextMeshProUGUI _botDifficultyText;
+    // The host's bot rows: the two buttons' widths. The name takes what is left of the row.
+    const float HostBotDifficultyWidth = 45f;
+    const float HostBotKickWidth = 35f;
+    public bool IsBot { get; private set; }
 
     public GameObject localNetworkPlayerObject;
     public NetworkPlayer localNetworkPlayerScript;
@@ -41,6 +53,9 @@ public class GolfPlayerListItem : MonoBehaviour
     public void UpdatePlayerItemReadyStatus(bool playerReady)
     {
         isPlayerReady = playerReady;
+        // A bot's row shows its difficulty here instead.
+        if (IsBot)
+            return;
         if (playerReady)
         {
             PlayerReadyStatus.text = "Ready";
@@ -107,6 +122,71 @@ public class GolfPlayerListItem : MonoBehaviour
     public void UpdateColorIcon(Color newColor)
     {
         _ballColorIcon.color = newColor;
+    }
+    // Marks this row as a bot's. The remove and change-difficulty actions are passed only on the host, which owns the
+    // bots: its rows get a difficulty button and the kick button where the ready status was, and everyone else's rows
+    // show the difficulty in the status's place, since a bot is always ready.
+    public void ShowAsBot(System.Action removeBot, System.Action cycleDifficulty)
+    {
+        IsBot = true;
+        if (playerAvatar != null)
+        {
+            playerAvatar.texture = _botAvatar;
+            playerAvatar.enabled = _botAvatar != null;
+            // The prefab flips the avatar vertically because Steam hands its images back upside down. The bot icon is
+            // an ordinary sprite, so it goes back the right way up.
+            Vector3 scale = playerAvatar.transform.localScale;
+            scale.y = Mathf.Abs(scale.y);
+            playerAvatar.transform.localScale = scale;
+        }
+        bool canRemove = removeBot != null && _removeBotButton != null;
+        if (_removeBotButton != null)
+        {
+            _removeBotButton.onClick.RemoveAllListeners();
+            if (canRemove)
+                _removeBotButton.onClick.AddListener(() => removeBot());
+            _removeBotButton.gameObject.SetActive(canRemove);
+        }
+        bool canChangeDifficulty = cycleDifficulty != null && _botDifficultyButton != null;
+        if (_botDifficultyButton != null)
+        {
+            _botDifficultyButton.onClick.RemoveAllListeners();
+            if (canChangeDifficulty)
+                _botDifficultyButton.onClick.AddListener(() => cycleDifficulty());
+            _botDifficultyButton.gameObject.SetActive(canChangeDifficulty);
+        }
+        PlayerReadyStatus.gameObject.SetActive(!canRemove);
+        PlayerReadyStatus.color = readyColor;
+        if (canRemove && canChangeDifficulty)
+            FitHostBotRow();
+    }
+    // Shows a bot's difficulty: on its button for the host, in the status's place for everyone else.
+    public void SetBotDifficultyLabel(string label)
+    {
+        if (!IsBot)
+            return;
+        if (_botDifficultyText != null)
+            _botDifficultyText.text = label;
+        PlayerReadyStatus.text = label;
+    }
+    // The host's bot rows hold two buttons where everyone else's hold one, so the name gives up the room for it.
+    void FitHostBotRow()
+    {
+        SetWidth(_botDifficultyButton.transform, HostBotDifficultyWidth);
+        SetWidth(_removeBotButton.transform, HostBotKickWidth);
+        RectTransform row = (RectTransform)transform;
+        float others = 0f;
+        foreach (RectTransform child in row)
+        {
+            if (child.gameObject.activeSelf && child != PlayerNameText.rectTransform)
+                others += child.sizeDelta.x;
+        }
+        SetWidth(PlayerNameText.transform, Mathf.Max(0f, row.sizeDelta.x - others));
+    }
+    static void SetWidth(Transform target, float width)
+    {
+        RectTransform rect = (RectTransform)target;
+        rect.sizeDelta = new Vector2(width, rect.sizeDelta.y);
     }
     public void UpdatePlayerName(string playerName)
     {

@@ -14,6 +14,18 @@ using UnityEngine.SceneManagement;
 
 public class NetworkPlayer : NetworkBehaviour
 {
+    // A bot is owned by the host, so IsOwner is true for it on the host's machine. Anything that belongs to the person at
+    // this machine (lobby canvas, input, names, Steam identity) checks IsLocalHuman instead. Set before Spawn, and declared
+    // first so it is in place before any other hook runs.
+    private readonly SyncVar<bool> _syncIsBot = new SyncVar<bool>();
+    public bool IsBot { get => _syncIsBot.Value; set => _syncIsBot.Value = value; }
+    public bool IsLocalHuman => this.IsOwner && !this.IsBot;
+    // A bot's difficulty. Set before Spawn, and changed by the host from the bot's lobby row until the game starts.
+    private readonly SyncVar<GolfBotDifficulty> _syncBotDifficulty = new SyncVar<GolfBotDifficulty>(GolfBotDifficulty.Medium);
+    public GolfBotDifficulty BotDifficulty { get => _syncBotDifficulty.Value; set => _syncBotDifficulty.Value = value; }
+    // The host's own player only: the difficulty the next added bot gets, chosen on the Add Bot row.
+    private GolfBotDifficulty _nextBotDifficulty = GolfBotDifficulty.Medium;
+
     [Header("Golf Player Stuff")]
     [SerializeField] GameObject _golfPlayerPrefab;
     [SerializeField] GolfPlayerTopDown _golfPlayerScript;
@@ -22,6 +34,8 @@ public class NetworkPlayer : NetworkBehaviour
 
     [Header("Color Picker Stuff")]
     private readonly SyncVar<Color> _ballColor = new SyncVar<Color>(Color.white);
+    // Set before Spawn for a bot; a person's comes from their colour picker through CmdUpdateBallColorValue.
+    public Color BallColor { get => _ballColor.Value; set => _ballColor.Value = value; }
     [SerializeField] BallColorPicker _ballColorPicker;
 
     [Header("UI Stuff")]
@@ -35,6 +49,10 @@ public class NetworkPlayer : NetworkBehaviour
     [SerializeField] TextMeshProUGUI _lobbyNameText;
     [SerializeField] GameObject _promptPlayerToDownloadHolder;
     [SerializeField] TextMeshProUGUI _promptPlayerToDownloadText;
+    // The host's own canvas only. Kept outside UIHolder, which hides once everyone is ready.
+    // The host's Add Bot row, placed at the bottom of the lobby's player list.
+    [SerializeField] private GameObject _addBotRowPrefab;
+    private GolfAddBotRow _addBotRow;
 
 
 
@@ -63,12 +81,15 @@ public class NetworkPlayer : NetworkBehaviour
     [Header("Networking stuff?")]
     [SerializeField] NetworkManager _networkManager;
 
+    private bool _isWatchingLobbyForBots = false;
+
     private void Awake()
     {
         _syncPlayerSteamID.OnChange += SyncPlayerSteamID;
         _ballColor.OnChange += SyncBallColor;
         _syncIsReady.OnChange += SyncIsReady;
         _syncPlayerName.OnChange += SyncPlayerName;
+        _syncBotDifficulty.OnChange += SyncBotDifficulty;
     }
     // Start is called before the first frame update
     void Start()
@@ -104,7 +125,7 @@ public class NetworkPlayer : NetworkBehaviour
     {
         // Each player keeps the host's settings, so whoever takes over the lobby if the host leaves can start it with
         // the same course and rules.
-        if (GolfLobbySettings.instance != null)
+        if (GolfLobbySettings.instance != null && !this.IsBot)
             RpcReceiveGolfSettings(this.Owner, GolfLobbySettings.instance.CurrentSettings());
         GameplayManagerTopDownGolf gameplayManager = GameplayManagerTopDownGolf.instance;
         if (gameplayManager == null || !gameplayManager.IsServerInitialized)
@@ -112,7 +133,7 @@ public class NetworkPlayer : NetworkBehaviour
 
         // A hole being tested from the map maker has nobody to wait for, so it starts here instead
         // of through the lobby's ready up and Start Game.
-        if (MapMakerDropInSession.IsActive && this.Owner.IsHost)
+        if (MapMakerDropInSession.IsActive && this.Owner.IsHost && !this.IsBot)
         {
             Debug.Log("ServerSpawned: starting a map maker drop-in.");
             MapMakerDropInWeather.Create();
@@ -137,7 +158,7 @@ public class NetworkPlayer : NetworkBehaviour
     public override void OnStartClient()
     {
         base.OnStartClient();
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
         {
             Debug.Log("OnStartClient: DEactivating player canvas for player with id: " + this.ObjectId);
             _playerUICanvas.SetActive(false);
@@ -167,6 +188,12 @@ public class NetworkPlayer : NetworkBehaviour
             SetPlayerName();
             _ballColorPicker.GetPlayerPrefValues();
             SetPlayerSteamID();
+            if (IsServerStarted && LobbyManagerGolf.instance != null)
+            {
+                LobbyManagerGolf.instance.LobbyPlayersChanged += RefreshAddBotRow;
+                _isWatchingLobbyForBots = true;
+            }
+            RefreshAddBotRow();
             // The Steam lobby was entered before this player's connection started, so the name is known by now. This used
             // to wait for OnClientLoadedStartScenes, but that fires before the player is spawned, so it never ran.
             SetLobbyNameText(SteamLobby.instance.CurrentLobbyName);
@@ -188,7 +215,15 @@ public class NetworkPlayer : NetworkBehaviour
     public override void OnStopClient()
     {
         base.OnStopClient();
+        if (_isWatchingLobbyForBots && LobbyManagerGolf.instance != null)
+            LobbyManagerGolf.instance.LobbyPlayersChanged -= RefreshAddBotRow;
+        _isWatchingLobbyForBots = false;
+        if (_addBotRow != null)
+            Destroy(_addBotRow.gameObject);
         LobbyManagerGolf.instance.RemoveLobbyPlayerListItem(_myLobbyPlayerListObject);
+        // A bot leaving ends nobody's session.
+        if (this.IsBot)
+            return;
         if (!this.IsOwner)
         {
             if (LobbyHostMigration.instance != null)
@@ -217,7 +252,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
     public void PlayerReadyUp()
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         this.CmdPlayerReadyUp();
     }
@@ -245,7 +280,7 @@ public class NetworkPlayer : NetworkBehaviour
         if (asServer)
             return;
         _myLobbyPlayerListScript.UpdatePlayerItemReadyStatus(next);
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
 
         if (next)
@@ -302,7 +337,7 @@ public class NetworkPlayer : NetworkBehaviour
         NetworkPlayer hostPlayer = null;
         foreach (NetworkPlayer player in GameplayManagerTopDownGolf.instance.NetworkPlayersServer)
         {
-            if (player.Owner.IsHost)
+            if (player.Owner.IsHost && !player.IsBot)
             {
                 Debug.Log("GetHostPlayer: Host player is: " + player.PlayerName + ":" + player.OwnerId);
                 hostPlayer = player;
@@ -314,7 +349,7 @@ public class NetworkPlayer : NetworkBehaviour
     [TargetRpc]
     public void RpcHostCanStartGame(NetworkConnection conn)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
 
         _uiHolder.SetActive(false);
@@ -324,15 +359,94 @@ public class NetworkPlayer : NetworkBehaviour
     [TargetRpc]
     public void RpcCannotStartGameYet(NetworkConnection conn)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         _uiHolder.SetActive(true);
         _startGameButton.gameObject.SetActive(false);
     }
 
+    // The Add Bot button. The host's own player asks; the server checks the limits again.
+    public void RequestAddBot()
+    {
+        if (!this.IsLocalHuman || !this.IsServerStarted)
+            return;
+        CmdAddBot(_nextBotDifficulty);
+    }
+    [ServerRpc]
+    void CmdAddBot(GolfBotDifficulty difficulty)
+    {
+        if (!this.Owner.IsHost || this.IsBot)
+            return;
+        GolfBots.TryAddBot(difficulty);
+    }
+    // The Add Bot row's difficulty button: only the host's own choice for the next bot, so nothing is sent.
+    void CycleNextBotDifficulty()
+    {
+        if (!this.IsLocalHuman)
+            return;
+        _nextBotDifficulty = GolfBots.NextDifficulty(_nextBotDifficulty);
+        if (_addBotRow != null)
+            _addBotRow.SetDifficultyLabel(GolfBots.DifficultyLabel(_nextBotDifficulty));
+    }
+    // A bot's lobby row difficulty button, on the host, which owns every bot.
+    public void RequestCycleBotDifficulty()
+    {
+        if (!this.IsBot || !this.IsOwner)
+            return;
+        CmdSetBotDifficulty(GolfBots.NextDifficulty(this.BotDifficulty));
+    }
+    [ServerRpc]
+    void CmdSetBotDifficulty(GolfBotDifficulty difficulty)
+    {
+        if (!this.IsBot)
+            return;
+        if (GolfLobbySettings.instance != null && GolfLobbySettings.instance.HasGameStarted)
+            return;
+        this.BotDifficulty = difficulty;
+    }
+    void SyncBotDifficulty(GolfBotDifficulty prev, GolfBotDifficulty next, bool asServer)
+    {
+        if (asServer)
+            return;
+        // The hook can run before OnStartClient has made the row.
+        if (_myLobbyPlayerListScript != null && this.IsBot)
+            _myLobbyPlayerListScript.SetBotDifficultyLabel(GolfBots.DifficultyLabel(next));
+    }
+    // A bot's lobby row remove button, on the host. The host owns every bot, so the ServerRpc passes the ownership check.
+    public void RequestRemoveBot()
+    {
+        if (!this.IsBot || !this.IsOwner)
+            return;
+        CmdRemoveBot();
+    }
+    [ServerRpc]
+    void CmdRemoveBot()
+    {
+        if (!this.IsBot)
+            return;
+        if (GolfLobbySettings.instance != null && GolfLobbySettings.instance.HasGameStarted)
+            return;
+        // Bots are always ready, so removing one never changes whether the host can start.
+        this.Despawn();
+    }
+    void RefreshAddBotRow()
+    {
+        bool show = false;
+        if (this.IsLocalHuman && this.IsServerStarted && LobbyManagerGolf.instance != null)
+            show = GolfBots.CanAddBot(LobbyManagerGolf.instance.BotCount, LobbyManagerGolf.instance.PlayerCount);
+        if (show && _addBotRow == null && _addBotRowPrefab != null)
+        {
+            _addBotRow = Instantiate(_addBotRowPrefab).GetComponent<GolfAddBotRow>();
+            _addBotRow.Bind(RequestAddBot, CycleNextBotDifficulty);
+            _addBotRow.SetDifficultyLabel(GolfBots.DifficultyLabel(_nextBotDifficulty));
+            LobbyManagerGolf.instance.PlaceAddBotRow(_addBotRow.gameObject);
+        }
+        if (_addBotRow != null)
+            _addBotRow.gameObject.SetActive(show);
+    }
     public void HostStartGame()
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         CmdHostStartGame();
     }
@@ -363,13 +477,15 @@ public class NetworkPlayer : NetworkBehaviour
         if (string.IsNullOrWhiteSpace(playerName))
         {
             playerName = RandomPlayerName();
-            if (this.Owner.IsHost)
+            if (this.Owner.IsHost && !this.IsBot)
                 playerName += " (Host)";
             //else
             //    playerName += " (Client)";
         }
         _golfPlayerScript.PlayerName = playerName;
-        _golfPlayerScript.IsGameLeader = this.Owner.IsHost;
+        _golfPlayerScript.IsBot = this.IsBot;
+        _golfPlayerScript.BotDifficulty = this.BotDifficulty;
+        _golfPlayerScript.IsGameLeader = this.Owner.IsHost && !this.IsBot;
         _golfPlayerScript.OwnerNetId = this.OwnerId;
         _golfPlayerScript.BallColor = this._ballColor.Value;
         InstanceFinder.ServerManager.Spawn(_golfPlayerScript.gameObject, this.Owner);
@@ -377,7 +493,7 @@ public class NetworkPlayer : NetworkBehaviour
     [TargetRpc]
     public void HideLobbyUIStuff(NetworkConnection conn)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         GolfLobbySettings.instance.HasGameStarted = true;
         _playerUICanvas.SetActive(false);
@@ -388,7 +504,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
     public void SubmitName()
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         string name;
         if (!string.IsNullOrEmpty(_playerNameInput.text))
@@ -404,7 +520,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
     void SetPlayerName()
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         // GetPersonaName throws when Steam isn't running (solo golf needs no Steam); CmdSetPlayerName already
         // falls back to a random name for an empty one. Dev instances on one machine share a Steam account, so the
@@ -438,7 +554,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
     void SetPlayerSteamID()
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         // GetSteamID throws when Steam isn't running; the id stays 0 and the avatar lookup skips itself.
         if (!SteamManager.Initialized)
@@ -464,7 +580,7 @@ public class NetworkPlayer : NetworkBehaviour
         // The name goes on the moving-lobby screen if this player takes the lobby over.
         if (LobbyHostMigration.instance != null)
             LobbyHostMigration.instance.RememberGolfLobby(null);
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         _welcomeText.text = "Welcome " + next + "!";
         _welcomeText.gameObject.SetActive(true);
@@ -473,7 +589,7 @@ public class NetworkPlayer : NetworkBehaviour
     public void UpdateBallColorValue(Color newColor)
     {
         Debug.Log("UpdateBallColorValue: Is owner? " + this.IsOwner.ToString());
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("UpdateBallColorValue: " + newColor.ToString());
         CmdUpdateBallColorValue(newColor);
@@ -492,6 +608,14 @@ public class NetworkPlayer : NetworkBehaviour
         _myLobbyPlayerListScript.PlayerName = this.PlayerName;
         _myLobbyPlayerListScript.ConnectionId = this.ObjectId;
         _myLobbyPlayerListScript.UpdatePlayerItemReadyStatus(this.IsReady);
+        _myLobbyPlayerListScript.UpdateColorIcon(this.BallColor);
+        // Only the host owns a bot, so only the host's row for it gets the remove and difficulty buttons.
+        if (this.IsBot)
+        {
+            _myLobbyPlayerListScript.ShowAsBot(this.IsOwner ? RequestRemoveBot : (System.Action)null,
+                this.IsOwner ? RequestCycleBotDifficulty : (System.Action)null);
+            _myLobbyPlayerListScript.SetBotDifficultyLabel(GolfBots.DifficultyLabel(this.BotDifficulty));
+        }
 
         LobbyManagerGolf.instance.AddLobbyPlayerListItem(_myLobbyPlayerListObject);
 
@@ -548,7 +672,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
     public void PromptPlayerToDownloadCourse(string courseName)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         _promptPlayerHolder.SetActive(true);
         _promptPlayerText.text = "You do not have the '" + courseName + "' course. Do you want to download '" + courseName + "' from the steam workshop?";
@@ -580,7 +704,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
     public void CustomCourseAdded()
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
 
         Debug.Log("CustomCourseAdded: re-enabling UI");

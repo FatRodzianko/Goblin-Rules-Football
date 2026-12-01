@@ -1484,8 +1484,8 @@ public class GameplayManagerTopDownGolf : NetworkBehaviour
         //}
         RpcSetGolfPlayersLocally(GolfPlayers);
         _playerOrderFromChallenege.Clear();
-        // check for tee off challenge
-        if (GolfPlayers.Count <= 1)
+        // The tee-off challenge sets the order between people. One person playing with bots goes straight to the first hole.
+        if (CountHumanGolfers() <= 1)
         {
             CurrentCourse = CourseToPlay;
             StartFirstHole();
@@ -1604,14 +1604,15 @@ public class GameplayManagerTopDownGolf : NetworkBehaviour
     }
     // A GolfPlayerTopDown carries no Steam id; its NetworkPlayer does, and the two share an owning
     // connection. Returns 0 when there is no match, which is also what a session without Steam gives.
+    // Bots share the host's connection but have no Steam identity, so they get 0 and are never matched.
     public ulong GetSteamIdFor(GolfPlayerTopDown player)
     {
-        if (!player)
+        if (!player || player.IsBot)
             return 0;
 
         foreach (NetworkPlayer networkPlayer in NetworkPlayersServer)
         {
-            if (networkPlayer != null && networkPlayer.OwnerId >= 0 && networkPlayer.OwnerId == player.OwnerId)
+            if (networkPlayer != null && !networkPlayer.IsBot && networkPlayer.OwnerId >= 0 && networkPlayer.OwnerId == player.OwnerId)
                 return networkPlayer.PlayerSteamID;
         }
 
@@ -1643,12 +1644,26 @@ public class GameplayManagerTopDownGolf : NetworkBehaviour
 
         return false;
     }
+    int CountHumanGolfers()
+    {
+        int humans = 0;
+        foreach (GolfPlayerTopDown player in GolfPlayers)
+        {
+            if (player != null && !player.IsBot)
+                humans++;
+        }
+        return humans;
+    }
+    // Each person's machine reports every ball it has seen, bots' balls included. Bots are not machines
+    // and report nothing, so only people are waited on.
     [Server]
     public void CheckIfAllBallsAreSpawned()
     {
         bool allSpawned = false;
         foreach (GolfPlayerTopDown player in GolfPlayers)
         {
+            if (player.IsBot)
+                continue;
             if (player.NumberOfBallsSpawnedForClient != GolfPlayers.Count)
             {
                 allSpawned = false;

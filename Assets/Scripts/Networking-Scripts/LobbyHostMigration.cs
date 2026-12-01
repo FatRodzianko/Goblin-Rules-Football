@@ -40,6 +40,13 @@ public class LobbyHostMigration : MonoBehaviour
     private readonly Dictionary<int, string> _otherPlayers = new Dictionary<int, string>();
     private int _greyBots;
     private int _greenBots;
+    // The Golf lobby's bots, each with its name and difficulty, so the new host puts the same bots back.
+    private struct GolfBotSeat
+    {
+        public string Name;
+        public GolfBotDifficulty Difficulty;
+    }
+    private readonly List<GolfBotSeat> _golfBots = new List<GolfBotSeat>();
 
     private bool _isMigrating = false;
     private Coroutine _migrationRoutine;
@@ -47,6 +54,7 @@ public class LobbyHostMigration : MonoBehaviour
     private bool _hasSeatToRestore = false;
     private int _greyBotsToRestore;
     private int _greenBotsToRestore;
+    private readonly List<GolfBotSeat> _golfBotsToRestore = new List<GolfBotSeat>();
     // The host that left, so a Steam client doesn't reconnect to it while Steam still names it.
     private string _departedHostAddress = "";
     // A new Steam host tells the lobby where to connect once its own player is in, so nobody joins before it.
@@ -121,10 +129,18 @@ public class LobbyHostMigration : MonoBehaviour
         _otherPlayers.Clear();
         _greyBots = 0;
         _greenBots = 0;
+        _golfBots.Clear();
         foreach (NetworkPlayer player in FindObjectsByType<NetworkPlayer>(FindObjectsSortMode.None))
         {
             if (player == leaving)
                 continue;
+            // Bots are the host's and leave with it, so they hold no seat and never take the lobby over. The new host
+            // puts the same bots back.
+            if (player.IsBot)
+            {
+                _golfBots.Add(new GolfBotSeat { Name = player.PlayerName, Difficulty = player.BotDifficulty });
+                continue;
+            }
             if (player.IsOwner)
                 me = player;
             // The host's own player is the one who would be leaving, so it is never anyone's successor.
@@ -145,6 +161,7 @@ public class LobbyHostMigration : MonoBehaviour
         _hasSeatToRestore = false;
         _greyBotsToRestore = 0;
         _greenBotsToRestore = 0;
+        _golfBotsToRestore.Clear();
         _departedHostAddress = "";
         _announceAsHost = false;
         if (_migrationRoutine != null)
@@ -325,6 +342,8 @@ public class LobbyHostMigration : MonoBehaviour
             return;
         }
         golf.ApplySettings(settings);
+        _golfBotsToRestore.Clear();
+        _golfBotsToRestore.AddRange(_golfBots);
         if (!SteamLobby.instance.StartGolfHost(golf.IsDevSession))
         {
             Debug.Log("LobbyHostMigration: the moved Golf lobby's server didn't start. Leaving the lobby.");
@@ -517,9 +536,9 @@ public class LobbyHostMigration : MonoBehaviour
         CloseScreen();
         Debug.Log("LobbyHostMigration: back in the lobby.");
     }
-    // The new host's own player is in the lobby, so bots have an owner. Puts back the bots each Football team had (Golf
-    // has none), then, on Steam, tells the lobby to connect here. Called for every host's own player; it does nothing
-    // outside a move.
+    // The new host's own player is in the lobby, so bots have an owner. Puts back the bots each Football team had, or the
+    // Golf lobby's bots, then, on Steam, tells the lobby to connect here. Called for every host's own player; it does
+    // nothing outside a move.
     public void FinishTakingOver()
     {
         NetworkManagerGRF game = NetworkManagerGRF.singleton;
@@ -529,6 +548,9 @@ public class LobbyHostMigration : MonoBehaviour
             game.AddBot(false);
         _greyBotsToRestore = 0;
         _greenBotsToRestore = 0;
+        foreach (GolfBotSeat bot in _golfBotsToRestore)
+            GolfBots.TryAddBot(bot.Difficulty, bot.Name);
+        _golfBotsToRestore.Clear();
         if (_announceAsHost)
         {
             _announceAsHost = false;

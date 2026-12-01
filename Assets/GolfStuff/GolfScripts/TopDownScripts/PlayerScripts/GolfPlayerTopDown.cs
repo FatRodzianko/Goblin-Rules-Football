@@ -18,6 +18,16 @@ using UnityEngine.InputSystem;
 public class GolfPlayerTopDown : NetworkBehaviour
 {
     [Header("Player Info")]
+    // A bot is owned by the host, so IsOwner alone is true on the host for both the host's own golfer and every
+    // bot. Set before Spawn, and declared first so it is in place before any other value's hook runs.
+    private readonly SyncVar<bool> _syncIsBot = new SyncVar<bool>();
+    public bool IsBot { get => _syncIsBot.Value; set => _syncIsBot.Value = value; }
+    // How well a bot plays. Set before Spawn from its lobby player; meaningless for a person.
+    private readonly SyncVar<GolfBotDifficulty> _syncBotDifficulty = new SyncVar<GolfBotDifficulty>(GolfBotDifficulty.Medium);
+    public GolfBotDifficulty BotDifficulty { get => _syncBotDifficulty.Value; set => _syncBotDifficulty.Value = value; }
+    // The golfer a person at this machine controls. Anything machine-wide - the shared controls, this
+    // machine's camera, its local-player slot, owner-only UI - belongs to this golfer and never to a bot.
+    public bool IsLocalHuman => this.IsOwner && !this.IsBot;
     private readonly SyncVar<string> _syncPlayerName = new SyncVar<string>("Player1");
     public string PlayerName { get => _syncPlayerName.Value; set => _syncPlayerName.Value = value; }
     public GolfPlayerScore PlayerScore;
@@ -131,6 +141,29 @@ public class GolfPlayerTopDown : NetworkBehaviour
     public bool _powerSubmitted = false;
     public bool _accuracySubmitted = false;
     public bool HitSequenceStarted = false;
+    // What a bot watches to time its presses the way a person watches the meter.
+    public bool IsHitMeterMoving => _moveHitMeterIcon;
+    public bool IsHitMeterMovingRight => _moveRight;
+    public bool IsPowerSubmitted => _powerSubmitted;
+    public bool IsAccuracySubmitted => _accuracySubmitted;
+    public float HitMeterIconX => _hitMeterMovingIcon.transform.localPosition.x;
+    public float HitMeterCenterX => _centerAccuracyPosition;
+    // Past this the accuracy press is missed and the swing is a shank.
+    public float HitMeterRightEdgeX => _furthestRightAccuracyPosition;
+    // How far MoveHitMeterIcon moves the icon this frame.
+    public float HitMeterStepThisFrame => _moveSpeed * Time.deltaTime;
+    public bool IsSwinging => _golfAnimator.IsSwinging;
+    // Open from the server's "start your turn" prompt until the turn is started or skipped.
+    public bool IsTurnPromptOpen { get; private set; }
+    // Where the ball sat when this turn began, which a mulligan puts it back to.
+    public Vector3 ShotStartPosition => _ballStartPosition;
+    // The meter's full travel from no power to full power, the window that counts as a perfect press, and how far
+    // from the centre an accuracy press can land before it is a shank.
+    public float HitMeterLength => _distancePositionLength;
+    public float PerfectPressWindow => MyBall.pixelUnit * 2;
+    public float AccuracyRange => _accuracyRange;
+    public IReadOnlyList<ClubTopDown> Clubs => _myClubs;
+    public int CurrentClubIndex => _currentClubIndex;
 
     [Header("Hit Meter Submissions")]
     public float HitPowerSubmitted;
@@ -169,6 +202,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     // Which putt length is selected. Held here rather than read back off the sprite on screen, so
     // the UI stays a view of this and never the place the answer lives.
     bool _isShortPutt = false;
+    public bool IsShortPutt => _isShortPutt;
 
     [Header("Power Ups")]
     private readonly SyncVar<bool> _syncHasPowerUp = new SyncVar<bool>();
@@ -300,7 +334,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     {
         base.OnStartClient();
         Debug.Log("OnStartClient: for " + this.name);
-        if (base.IsOwner)
+        if (this.IsLocalHuman)
         {
             gameObject.name = "LocalGolfPlayerTopDown";
             gameObject.tag = "LocalGamePlayer";
@@ -313,6 +347,9 @@ public class GolfPlayerTopDown : NetworkBehaviour
         {
             gameObject.tag = "GamePlayer";
         }
+        // A bot is played by the host's machine, which owns it, through the same intents a person's controls use.
+        if (this.IsBot && this.IsOwner && GetComponent<GolfBotController>() == null)
+            gameObject.AddComponent<GolfBotController>();
         Debug.Log("OnStartClient: for playeR: " + this.PlayerName + " with object id of: " + this.ObjectId);
         if (!myCamera)
             myCamera = Camera.main;
@@ -329,7 +366,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     public override void OnStopClient()
     {
         base.OnStopClient();
-        if (this.IsOwner)
+        if (this.IsLocalHuman)
         {
             UnsubscribeToControls();
         }
@@ -442,8 +479,13 @@ public class GolfPlayerTopDown : NetworkBehaviour
             if (this.IsOwner)
             {
                 MyBall.transform.position = this.transform.position;
-                CmdBallSpawnedForPlayer();
                 drawTrajectoryTopDown.SetLineWidth(MyBall.pixelUnit * 2f);
+            }
+            // Each ball is credited to the person at this machine who saw it spawn. A bot is not a machine, so the
+            // host's person counts a bot's ball like any other player's.
+            if (this.IsLocalHuman)
+            {
+                CmdBallSpawnedForPlayer();
             }
             else
             {
@@ -985,7 +1027,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
         {
             Debug.Log("SyncIsPlayersTurn: Is it " + this.PlayerName + "'s turn? " + next.ToString());
             StartPlayerTurn();
-            if (this.IsOwner)
+            if (this.IsLocalHuman)
             {
                 GameplayManagerTopDownGolf.instance.PowerUpShowInstructions(this);
                 CanPlayerUsePowerUp();
@@ -1129,13 +1171,13 @@ public class GolfPlayerTopDown : NetworkBehaviour
 
         // Spin is only ever set by the owner, so another machine would show a dot frozen at the
         // centre. Leaving it off also keeps its raycast target from swallowing that player's clicks.
-        _spinIcon.gameObject.SetActive(enable && this.IsOwner);
+        _spinIcon.gameObject.SetActive(enable && this.IsLocalHuman);
 
         if (!_clubSwitchIndicator)
             return;
 
-        // Other machines show this player's club, but only the owner can switch it.
-        bool showIndicator = enable && this.IsOwner;
+        // Other machines show this player's club, but only the person playing it can switch it.
+        bool showIndicator = enable && this.IsLocalHuman;
         _clubSwitchIndicator.gameObject.SetActive(showIndicator);
         if (showIndicator)
             _clubSwitchIndicator.RefreshBinding();
@@ -1230,7 +1272,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
             return false;
         }
     }
-    float GetMinDistance(float distance)
+    public float GetMinDistance(float distance)
     {
         float minDistPercentage = (_centerAccuracyPosition - (_furthestLeftAccuracyPosition - MyBall.pixelUnit)) / _distancePositionLength;
         float minDistance = distance * minDistPercentage;
@@ -1277,18 +1319,24 @@ public class GolfPlayerTopDown : NetworkBehaviour
         ResetPerfectSubmissions();
         BeginMovingHitMeter();
 
-        // Make sure the camera isn't zoomed out?
-        if (_cameraViewHole.IsCameraZoomedOut)
-        {
-            _cameraViewHole.ZoomOutCamera();
-            EnableZoomOutAim(_cameraViewHole.IsCameraZoomedOut);
-        }
-            
+        ZoomCameraBackIn();
 
         // IsPlayersTurn will be set by the game manager in a real game. This is just a place holder for now.
         //this.IsPlayersTurn = false;
         if (IsOwner)
             CmdStartHitMeterSequence();
+    }
+    // The camera belongs to this machine, so the zoomed out aiming to switch off with it is this machine's
+    // person's, whichever golfer's action asked for it - another player's, or a bot the host owns.
+    void ZoomCameraBackIn()
+    {
+        if (!_cameraViewHole.IsCameraZoomedOut)
+            return;
+
+        _cameraViewHole.ZoomOutCamera();
+        GolfPlayerTopDown localPlayer = this.IsLocalHuman ? this : GameplayManagerTopDownGolf.instance != null ? GameplayManagerTopDownGolf.instance.LocalGolfPlayer : null;
+        if (localPlayer != null)
+            localPlayer.ResetEnableZoomOutAim(_cameraViewHole.IsCameraZoomedOut);
     }
     [ServerRpc]
     void CmdStartHitMeterSequence()
@@ -1302,15 +1350,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
         ResetSubmissionValues();
         BeginMovingHitMeter();
 
-        // Make sure the camera isn't zoomed out?
-        if (_cameraViewHole.IsCameraZoomedOut)
-        {
-            _cameraViewHole.ZoomOutCamera();
-            // This is another player's object, so its own EnableZoomOutAim would do nothing here. The
-            // zoomed out aiming to switch off belongs to this machine's player.
-            if (GameplayManagerTopDownGolf.instance != null && GameplayManagerTopDownGolf.instance.LocalGolfPlayer != null)
-                GameplayManagerTopDownGolf.instance.LocalGolfPlayer.ResetEnableZoomOutAim(false);
-        }
+        ZoomCameraBackIn();
     }
     void ResetIconPositions()
     {
@@ -1511,6 +1551,22 @@ public class GolfPlayerTopDown : NetworkBehaviour
         Debug.Log("GetAccuracyDistance: accuracy distance is: " + accuracyDistance.ToString());
         return accuracyDistance;
     }
+    // How many degrees an accuracy press this far from the centre turns a shot with this club. Putts are punished
+    // most, then drives after the tee shot; favor and the accuracy power-up scale it.
+    public float AccuracyTurnDegrees(ClubTopDown club, float accuracyDistance)
+    {
+        accuracyDistance *= -2.5f;
+        if (club.ClubType == "putter")
+            accuracyDistance *= 2.5f;
+        if (club.ClubType == "driver")
+        {
+            if (this.HasPlayerTeedOff)
+                accuracyDistance *= 2.5f;
+            else
+                accuracyDistance *= 1.5f;
+        }
+        return accuracyDistance * this.AccuracyFavorModifier * this.PowerUpAccuracyModifier;
+    }
     Vector2 ModifyHitDirectionFromAccuracy(Vector2 direction, float accuracyDistance)
     {
         //for testing only
@@ -1529,26 +1585,10 @@ public class GolfPlayerTopDown : NetworkBehaviour
         }
 
 
-        accuracyDistance *= -2.5f;
-        // Punish innaccurate putts more than regular hits?
-        if (CurrentClub.ClubType == "putter")
-            accuracyDistance *= 2.5f;
-        // Also punish driver hits?
-        if (CurrentClub.ClubType == "driver")
-        { 
-            if(this.HasPlayerTeedOff)
-                accuracyDistance *= 2.5f;
-            else
-                accuracyDistance *= 1.5f;
-        }
-            
-
-        // Adjust the accuracy distance based on player's weather favor
-        float newAccuracyDistance = accuracyDistance * this.AccuracyFavorModifier * this.PowerUpAccuracyModifier;
-        Debug.Log("ModifyHitDirectionFromAccuracy: " + this.PlayerName + "'s original accuracy distance is: " + accuracyDistance.ToString() + " but their new accuracy distance will be: " + newAccuracyDistance.ToString() + " based on AccuracyFavorModifier of: " + AccuracyFavorModifier.ToString() + " and power up modifier of: " + this.PowerUpAccuracyModifier.ToString());
+        float newAccuracyDistance = AccuracyTurnDegrees(CurrentClub, accuracyDistance);
 
         // https://www.youtube.com/watch?v=HH6JzH5pTGo
-        var rotation = Quaternion.AngleAxis(accuracyDistance, Vector3.forward);
+        var rotation = Quaternion.AngleAxis(newAccuracyDistance, Vector3.forward);
         newDir = (rotation * direction).normalized;
         Debug.Log("ModifyHitDirectionFromAccuracy: The new direction is: " + newDir.ToString() + " based on the original direction: " + direction.ToString() + " rotate " + accuracyDistance.ToString() + " degrees from rotation of: " + rotation.ToString());
         return newDir;
@@ -1717,22 +1757,21 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void AdjustLaunchAngleFromTopSpin(float spin)
     {
-        if (spin == 0)
-        {
-            hitAngle = DefaultLaunchAngleFromClub;
-            return;
-        }
-        else if (spin > 0)
-        {
-            //hitAngle = DefaultLaunchAngleFromClub * (1f - ((spin * 2f) / 100f));
-            hitAngle = DefaultLaunchAngleFromClub * (1f - ((spin * 6f) / 100f));
-        }
-        else
-        {
-            //hitAngle = DefaultLaunchAngleFromClub * (1f + ((spin * -1f) / 100f));
-            hitAngle = DefaultLaunchAngleFromClub * (1f + ((spin * -3f) / 100f));
-        }
-
+        hitAngle = LaunchAngleForTopSpin(DefaultLaunchAngleFromClub, spin);
+    }
+    // Topspin flattens the launch and backspin steepens it.
+    public static float LaunchAngleForTopSpin(float defaultAngle, float topSpin)
+    {
+        if (topSpin == 0)
+            return defaultAngle;
+        if (topSpin > 0)
+            return defaultAngle * (1f - ((topSpin * 6f) / 100f));
+        return defaultAngle * (1f + ((topSpin * -3f) / 100f));
+    }
+    // The spin a spin input from -1 to 1 gives with this club: up is topspin, down backspin, sideways side spin.
+    public static float TopSpinForInput(ClubTopDown club, float input)
+    {
+        return input > 0 ? club.MaxTopSpin * input : club.MaxBackSpin * -input;
     }
     void ResethitTopSpinForNewTurn()
     {
@@ -1816,7 +1855,8 @@ public class GolfPlayerTopDown : NetworkBehaviour
         MaxBackSpinFromClub = GetMaxBackSpinFromClub(club);
         MaxSideSpinFromClub = GetMaxSideSpinFromClub(club);
     }
-    float GetDistanceFromClub(ClubTopDown club)
+    // The club's full distance for this player from where the ball lies now: favor, power-up and lie included.
+    public float GetDistanceFromClub(ClubTopDown club)
     {
         float dist = club.MaxHitDistance;
 
@@ -1890,7 +1930,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
 
         return false;
     }
-    bool CanClubBeUsedOnCurrentGround(ClubTopDown club)
+    public bool CanClubBeUsedOnCurrentGround(ClubTopDown club)
     {
         if (GameplayManagerTopDownGolf.instance.CurrentHoleInCourse.IsMiniGolf)
         {
@@ -2208,6 +2248,14 @@ public class GolfPlayerTopDown : NetworkBehaviour
         return 0;
     }
     // Get distance from the ball to the hole
+    // How far a position is from the nearest hole, or -1 when the hole isn't known yet.
+    public float DistanceToClosestHole(Vector3 position)
+    {
+        if (GameplayManagerTopDownGolf.instance == null || GameplayManagerTopDownGolf.instance.HoleHoleObjects.Count == 0)
+            return -1f;
+        GameObject closestHole = FindClosestHole(position);
+        return closestHole != null ? GetDistanceToHole(closestHole, position) : -1f;
+    }
     float GetDistanceToHole(GameObject closestHole, Vector3 ballPos)
     {
         float dist = Vector2.Distance(closestHole.transform.position, ballPos);
@@ -2259,7 +2307,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     [ObserversRpc]
     public void RpcEnablePlayerMessageForNewTurn(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
         {
             EnablePlayerMessage(false);
             return;
@@ -2281,21 +2329,36 @@ public class GolfPlayerTopDown : NetworkBehaviour
         //Debug.Log("RpcPlayerUIMessage: for player: " + this.PlayerName + " message: " + message);
         if (!this.IsOwner)
             return;
+        // The turn prompts ask the person at this machine for a key press, and other players never see them. A
+        // bot keeps what they say without showing them on the host's screen.
+        if (this.IsBot && IsTurnPrompt(message))
+        {
+            RememberPromptState(message);
+            return;
+        }
         this.EnablePlayerMessage(true);
         PlayerUIMessage(message);
+    }
+    static bool IsTurnPrompt(string message)
+    {
+        return message == "start turn" || message == "lightning";
     }
     public void PlayerUIMessage(string message)
     {
         //Debug.Log("PlayerUIMessage: for player: " + this.PlayerName + " message: " + message);
+        RememberPromptState(message);
+        _playerUIMessage.UpdatePlayerMessageText(message);
+        if (this.IsOwner && (!message.StartsWith("mulligan")))
+            CmdTellClientsUpdatePlayerMessageText(message);
+    }
+    void RememberPromptState(string message)
+    {
         if (message == "lightning")
             PromptedForLightning = true;
         else if (message == "start turn")
             PromptedForLightning = false;
         else if (message == "mulligan")
             PromptedForMulligan = true;
-        _playerUIMessage.UpdatePlayerMessageText(message);
-        if (this.IsOwner && (!message.StartsWith("mulligan")))
-            CmdTellClientsUpdatePlayerMessageText(message);
     }
     [ServerRpc]
     void CmdTellClientsUpdatePlayerMessageText(string newMessage)
@@ -2549,6 +2612,12 @@ public class GolfPlayerTopDown : NetworkBehaviour
     {
         this.EnablePlayerMessage(false);
     }
+    // A ball that stops outside the course's bounding box is out of bounds. With no box loaded yet, nothing is.
+    public bool IsInCourseBounds(Vector2 position)
+    {
+        GetCameraBoundingBox();
+        return _cameraBoundingBox == null || _cameraBoundingBox.OverlapPoint(position);
+    }
     public void GetCameraBoundingBox(bool forceUpdate = false)
     {
         if (_cameraBoundingBox && !forceUpdate)
@@ -2612,11 +2681,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     {
         if (!this.IsOwner)
             return;
-        if (_cameraViewHole.IsCameraZoomedOut)
-        {
-            _cameraViewHole.ZoomOutCamera();
-            EnableZoomOutAim(_cameraViewHole.IsCameraZoomedOut);
-        }
+        ZoomCameraBackIn();
         ResetForNewHole(holeIndex);
     }
     public void ResetForNewHole(int holeIndex)
@@ -2823,7 +2888,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     // every player that subscribed would answer the same key press.
     void EnableDropInControls(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
 
         if (enable)
@@ -2993,7 +3058,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     // player's own rebinds still apply and no new bindings are needed.
     void EnableBallPlacementActions(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
 
         if (enable)
@@ -3085,6 +3150,10 @@ public class GolfPlayerTopDown : NetworkBehaviour
     {
         GameplayManagerTopDownGolf.instance.PlayerWasStruckByLightning(this);
     }
+    // Weather favor gained (good-weather statue) or lost (bad-weather) by stopping in a statue's ring, and by breaking one.
+    public const int StatueRingFavorChange = 1;
+    public const int BrokenStatueFavorChange = 5;
+    public const int MaxWeatherFavor = 10;
     public void StatueEffectFromBallLanding(string effect)
     {
         if (!this.IsOwner)
@@ -3099,11 +3168,11 @@ public class GolfPlayerTopDown : NetworkBehaviour
 
         if (effect == "good")
         {
-            newWeatherFavor++;
+            newWeatherFavor += StatueRingFavorChange;
         }
         else if (effect == "bad")
         {
-            newWeatherFavor--;
+            newWeatherFavor -= StatueRingFavorChange;
         }
         else if (effect == "wind") // probably need to think of a way to make player be able to improve wind favor?
         {
@@ -3125,9 +3194,9 @@ public class GolfPlayerTopDown : NetworkBehaviour
     {
         int newFavor = FavorWeather;
         if (statueType == "good-weather")
-            newFavor += 5;
+            newFavor += BrokenStatueFavorChange;
         else if (statueType == "bad-weather")
-            newFavor -= 5;
+            newFavor -= BrokenStatueFavorChange;
 
         this.SetPlayerBrokenStatueEffect(statueType);
         GameplayManagerTopDownGolf.instance.BrokenStatueWeatherEffects(statueType, this);
@@ -3178,7 +3247,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
             this.FavorWeather = CapWeatherFavor(FavorWeather - 1);
         }
     }
-    bool IsThereATerrainFavorPenalty(string terrainType, string clubType)
+    public bool IsThereATerrainFavorPenalty(string terrainType, string clubType)
     {
         if (!this.HasPlayerTeedOff)
             return false;
@@ -3198,10 +3267,10 @@ public class GolfPlayerTopDown : NetworkBehaviour
     [Server]
     int CapWeatherFavor(int newFavor)
     {
-        if (newFavor > 10)
-            newFavor = 10;
-        if (newFavor < -10)
-            newFavor = -10;
+        if (newFavor > MaxWeatherFavor)
+            newFavor = MaxWeatherFavor;
+        if (newFavor < -MaxWeatherFavor)
+            newFavor = -MaxWeatherFavor;
 
         return newFavor;
     }
@@ -4002,16 +4071,15 @@ public class GolfPlayerTopDown : NetworkBehaviour
     {
         Debug.Log("RpcEnablePromptPlayerToStartTurn: player: " + this.PlayerName + ":" + enable.ToString());
 
+        IsTurnPromptOpen = enable;
         EnablePromptPlayerToStartTurn(enable);
-        if (_cameraViewHole.IsCameraZoomedOut)
-        {
-            _cameraViewHole.ZoomOutCamera();
-            EnableZoomOutAim(_cameraViewHole.IsCameraZoomedOut);
-        }
+        // Only for the person whose turn it is; other machines keep whatever view they chose.
+        if (this.IsLocalHuman)
+            ZoomCameraBackIn();
     }
     void EnablePromptPlayerToStartTurn(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnablePromptPlayerToStartTurn: player: " + this.PlayerName + ":" + enable.ToString());
         if (enable)
@@ -4027,22 +4095,29 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void PlayerStartTurn(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        if (GameplayManagerTopDownGolf.instance.CurrentPlayer != this)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
-            
+        RequestStartTurn();
+    }
+    // The intents below are what the controls do, so a bot can do exactly the same through them. The input
+    // callbacks keep only what is about the person and their keyboard, such as the Esc menu being open.
+    public void RequestStartTurn()
+    {
+        if (!this.IsOwner)
+            return;
+        if (GameplayManagerTopDownGolf.instance.CurrentPlayer != this)
+            return;
+
         Debug.Log("PlayerStartTurn: Player: " + this.PlayerName + " will start their turn after pressing space! Time: " + Time.time);
         this.EnablePlayerMessage(false);
         // Begin old way of starting turn
         //GameplayManagerTopDownGolf.instance.StartCurrentPlayersTurn(this);
         // End old way of starting turn
         CmdStartCurrentPlayersTurnOnServer();
+        IsTurnPromptOpen = false;
 
         // disable prompt controls?
         EnablePromptPlayerToStartTurn(false);
@@ -4050,7 +4125,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnableAcknowledgePlayerLightningStrike(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
 
         Debug.Log("EnableAcknowledgePlayerLightningStrike: player: " + this.PlayerName + ":" + enable.ToString());
@@ -4067,15 +4142,19 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void AcknowledgePlayerLightningStrike(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        if (!this.PlayerStruckByLightning)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        AcknowledgeLightningStrike();
+    }
+    public void AcknowledgeLightningStrike()
+    {
+        if (!this.IsOwner)
+            return;
+        if (!this.PlayerStruckByLightning)
+            return;
         Debug.Log("AcknowledgePlayerLightningStrike: PlayerStruckByLightning: " + this.PlayerStruckByLightning.ToString());
         _golfAnimator.ResetGolfAnimator();
         EnablePlayerSprite(false);
@@ -4112,7 +4191,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnablePromptPlayerSkipForLightning(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnablePromptPlayerSkipForLightning: player: " + this.PlayerName + ":" + enable.ToString());
         if (enable)
@@ -4128,20 +4207,25 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void PlayerSkipForLightning(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        if (GameplayManagerTopDownGolf.instance.CurrentPlayer != this)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        SkipTurnForLightning();
+    }
+    public void SkipTurnForLightning()
+    {
+        if (!this.IsOwner)
+            return;
+        if (GameplayManagerTopDownGolf.instance.CurrentPlayer != this)
+            return;
         Debug.Log("PlayerSkipForLightning: Player: " + this.PlayerName + " is skipping their turn due to lightning. At time of: " + Time.time.ToString() + " and last skip was: " + GameplayManagerTopDownGolf.instance.TimeSinceLastSkip.ToString());
         this.EnablePlayerMessage(false);
         PlayerScore.StrokePenalty(1);
         //GameplayManagerTopDownGolf.instance.StartNextPlayersTurn(MyBall, true);
         MyBall.CmdTellServerToStartNexPlayersTurn(true);
+        IsTurnPromptOpen = false;
 
         // disable prompt controls?
         EnablePromptPlayerToStartTurn(false);
@@ -4153,6 +4237,11 @@ public class GolfPlayerTopDown : NetworkBehaviour
     void EnableAimingActions(bool enable)
     {
         if (!this.IsOwner)
+            return;
+        // Aim input left held over would carry into the next time aiming is on, a bot's as much as a person's.
+        if (!enable)
+            _previousAimMovement = Vector2.zero;
+        if (this.IsBot)
             return;
         Debug.Log("EnableAimingActions: player: " + this.PlayerName + ":" + enable.ToString());
         // Every handler below is added with +=, so enabling again while enabled would make each press
@@ -4258,55 +4347,75 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void ChangeAimPosition(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        if (GameplayManagerTopDownGolf.instance.CurrentPlayer != this)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("ChangeAimPosition: EscMenuOpen. Do not take action!");
             return;
         }
-        Debug.Log("ChangeAimPosition: ");
-        _previousAimMovement = context.ReadValue<Vector2>();
-        
-        //Debug.Log("ChangeAimPosition: Player: " + this.PlayerName + " and move aim in direction of: " + _previousAimMovement.ToString());
-
+        SetAimInput(context.ReadValue<Vector2>());
     }
     void ResetAimMovement(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        _previousAimMovement = Vector2.zero;
+        SetAimInput(Vector2.zero);
     }
-    void SubmitAim(InputAction.CallbackContext context)
+    // Moves the aim the way a held stick does: x turns it, y changes the distance, and FixedUpdate applies it
+    // at the same speed for everyone. Zero lets go.
+    // The bot's version of clicking where to aim while zoomed out: turns the aim to face this way, unless the aim
+    // point would leave the course box.
+    public void RequestAimDirection(Vector2 direction)
     {
         if (!this.IsOwner)
             return;
+        if (DirectionAndDistanceChosen || _moveHitMeterIcon)
+            return;
+        if (GameplayManagerTopDownGolf.instance.CurrentPlayer != this)
+            return;
+        ChangeDirectionFromMouseClick(direction);
+    }
+    // Where on the meter a power press gives this distance with the current club.
+    public float MeterXForDistance(float distance)
+    {
+        return _centerAccuracyPosition - (distance / MaxDistanceFromClub) * _distancePositionLength;
+    }
+    public void SetAimInput(Vector2 input)
+    {
+        if (!this.IsOwner)
+            return;
+        if (input != Vector2.zero && GameplayManagerTopDownGolf.instance.CurrentPlayer != this)
+            return;
+        _previousAimMovement = input;
+    }
+    void SubmitAim(InputAction.CallbackContext context)
+    {
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        ConfirmAim();
+    }
+    public void ConfirmAim()
+    {
+        if (!this.IsOwner)
+            return;
         Debug.Log("Player pressed space: DirectionAndDistanceChosen: " + DirectionAndDistanceChosen .ToString() + " && _moveHitMeterIcon: " + _moveHitMeterIcon.ToString());
         if (DirectionAndDistanceChosen)
             return;
         if (_moveHitMeterIcon)
             return;
-        
+
         PlayerChooseDirectionAndDistance(true);
         //EnableAimPositionControls(false);
         // disable aiming controls
         EnableAimingActions(false);
 
-        if (_cameraViewHole.IsCameraZoomedOut)
-        {
-            _cameraViewHole.ZoomOutCamera();
-            EnableZoomOutAim(_cameraViewHole.IsCameraZoomedOut);
-        }
+        // Other players' machines only follow the ball here, so the host leaves its own zoom alone for a bot.
+        if (this.IsLocalHuman)
+            ZoomCameraBackIn();
         UpdateCameraFollowTarget(MyBall.MyBallObject);
         CmdSetCameraOnMyBallForOtherPlayers();
-        GameplayManagerTopDownGolf.instance.PowerUpHideInstructions();
+        if (this.IsLocalHuman)
+            GameplayManagerTopDownGolf.instance.PowerUpHideInstructions();
 
         // enable the CancelHit and StartHit controls
         EnableCancelHit(true);
@@ -4322,9 +4431,17 @@ public class GolfPlayerTopDown : NetworkBehaviour
     // the key does.
     void HandleClubSwitchRequested(int direction)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
+            return;
+
+        RequestClubChange(direction);
+    }
+    // direction is +1 for the next club in the bag and -1 for the previous one.
+    public void RequestClubChange(int direction)
+    {
+        if (!this.IsOwner)
             return;
         if (DirectionAndDistanceChosen)
             return;
@@ -4363,7 +4480,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnableZoomOutAim(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableZoomOutAim: " + enable.ToString());
         if (enable)
@@ -4447,53 +4564,52 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void ShortPuttButtonPressed(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        if (DirectionAndDistanceChosen)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        RequestShortPuttToggle();
+    }
+    public void RequestShortPuttToggle()
+    {
+        if (!this.IsOwner)
+            return;
+        if (DirectionAndDistanceChosen)
+            return;
         Debug.Log("ShortPuttButtonPressed: ");
 
         SetPutterDistance(CurrentClub, true);
     }
     void PreviousAimPointPressed(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        if (DirectionAndDistanceChosen)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
-        Debug.Log("PreviousAimPointPressed: ");
-        PrevOrNextAimPoint(false);
+        RequestNextAimPoint(false);
     }
     void NextAimPointPressed(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
-        if (DirectionAndDistanceChosen)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
-        Debug.Log("NextAimPointPressed: ");
-        PrevOrNextAimPoint(true);
+        RequestNextAimPoint(true);
     }
-    void AimPointShortCutPressed(InputAction.CallbackContext context)
+    // Steps to the next course aim point, or the previous one, wrapping round.
+    public void RequestNextAimPoint(bool next)
     {
         if (!this.IsOwner)
             return;
         if (DirectionAndDistanceChosen)
             return;
+        PrevOrNextAimPoint(next);
+    }
+    void AimPointShortCutPressed(InputAction.CallbackContext context)
+    {
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
@@ -4502,14 +4618,22 @@ public class GolfPlayerTopDown : NetworkBehaviour
         Debug.Log("AimPointShortCutPressed: " + context.action.name);
         int indexValue = Int32.Parse(context.action.name[context.action.name.Length - 1].ToString());
         indexValue--;
-        //PrevOrNextAimPoint(true);
-        ChangeAimToNewIndex(indexValue);
+        RequestAimPoint(indexValue);
+    }
+    // aimPointIndex counts from 0; the shortcut keys are 1 to 5.
+    public void RequestAimPoint(int aimPointIndex)
+    {
+        if (!this.IsOwner)
+            return;
+        if (DirectionAndDistanceChosen)
+            return;
+        ChangeAimToNewIndex(aimPointIndex);
     }
     #endregion
     #region Hitting Actions
     void EnableCancelHit(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
 
         Debug.Log("EnableCancelHit: " + enable.ToString());
@@ -4526,13 +4650,18 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void CancelHit(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        CancelAim();
+    }
+    // Back to aiming from a confirmed aim, before the meter has started.
+    public void CancelAim()
+    {
+        if (!this.IsOwner)
+            return;
         Debug.Log("CancelHit: ");
         if (_moveHitMeterIcon)
             return;
@@ -4544,8 +4673,9 @@ public class GolfPlayerTopDown : NetworkBehaviour
         EnableAimingActions(true);
         EnableRocketControls(false);
         UpdateCameraFollowTarget(_landingTargetSprite.gameObject);
-        GameplayManagerTopDownGolf.instance.PowerUpShowInstructions(this);
-        
+        if (this.IsLocalHuman)
+            GameplayManagerTopDownGolf.instance.PowerUpShowInstructions(this);
+
         // Disable CancelHit and ESPECIALLY StartHit controls
         EnableCancelHit(false);
         EnableStartHit(false);
@@ -4554,7 +4684,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnableStartHit(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableStartHit: " + enable.ToString());
         if (enable)
@@ -4570,13 +4700,18 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void StartHitButtonPerformed(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        StartHitMeter();
+    }
+    // Starts the hit meter once the aim is confirmed. PressHitMeter then sets the power, and again the accuracy.
+    public void StartHitMeter()
+    {
+        if (!this.IsOwner)
+            return;
         Debug.Log("StartHitButtonPerformed: ");
         //DirectionAndDistanceChosen && !_moveHitMeterIcon && !_golfAnimator.IsSwinging
         if (!DirectionAndDistanceChosen)
@@ -4596,57 +4731,45 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnableSubmitHit(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableSubmitHit: " + enable.ToString());
         if (enable)
         {
             InputManagerGolf.Controls.HittingActions.SubmitHit.Enable();
-            InputManagerGolf.Controls.HittingActions.SubmitHit.performed += SubmitHitPower;
+            InputManagerGolf.Controls.HittingActions.SubmitHit.performed += SubmitHitPressed;
         }
         else
         {
             InputManagerGolf.Controls.HittingActions.SubmitHit.Disable();
-            InputManagerGolf.Controls.HittingActions.SubmitHit.performed -= SubmitHitPower;
-            InputManagerGolf.Controls.HittingActions.SubmitHit.performed -= SubmitHitAccuracy;
+            InputManagerGolf.Controls.HittingActions.SubmitHit.performed -= SubmitHitPressed;
         }
     }
-    void SubmitHitPower(InputAction.CallbackContext context)
+    void SubmitHitPressed(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
-        if (!_moveHitMeterIcon)
+        PressHitMeter();
+    }
+    // The meter's button: the first press while the icon moves sets the power, the second the accuracy.
+    public void PressHitMeter()
+    {
+        if (!this.IsOwner)
             return;
-        if (_powerSubmitted)
+        if (!_moveHitMeterIcon)
             return;
         if (_accuracySubmitted)
             return;
 
-        Debug.Log("SubmitHitPower: ");
-        SetHitPowerValue();
-        InputManagerGolf.Controls.HittingActions.SubmitHit.performed -= SubmitHitPower;
-        InputManagerGolf.Controls.HittingActions.SubmitHit.performed += SubmitHitAccuracy;
-    }
-    void SubmitHitAccuracy(InputAction.CallbackContext context)
-    {
-        if (!this.IsOwner)
-            return;
-        if (GolfEscMenuManager.instance.IsMenuOpen)
+        if (!_powerSubmitted)
         {
-            Debug.Log("EscMenuOpen. Do not take action!");
+            Debug.Log("SubmitHitPower: ");
+            SetHitPowerValue();
             return;
         }
-        if (!_moveHitMeterIcon)
-            return;
-        if (!_powerSubmitted)
-            return;
-        if (_accuracySubmitted)
-            return;
 
         Debug.Log("SubmitHitAccuracy: ");
         SetHitAccuracyValue();
@@ -4657,7 +4780,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     #region Power Ups
     void CanPlayerUsePowerUp()
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         if (this.HasPowerUp && !this.UsedPowerupThisTurn && this.PlayerPowerUpType != "mulligan")
             EnableUsePowerUp(true);
@@ -4666,7 +4789,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnableUsePowerUp(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableUsePower: player: " + this.PlayerName + ":" + enable.ToString());
         if (enable)
@@ -4682,13 +4805,18 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void UsePowerUpButtonPressed(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        RequestUsePowerUp();
+    }
+    // Uses the held power up: a mulligan while one is being offered, otherwise any other power up while aiming.
+    public void RequestUsePowerUp()
+    {
+        if (!this.IsOwner)
+            return;
         if (!this.HasPowerUp)
             return;
         if (this.UsedPowerupThisTurn)
@@ -4714,11 +4842,11 @@ public class GolfPlayerTopDown : NetworkBehaviour
             this.UsePowerUp();
             EnableUsePowerUp(false);
         }
-        
+
     }
     void EnableSkipMulligan(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableSkipMulligan: " + enable.ToString());
         if (enable)
@@ -4734,13 +4862,18 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void SkipMulliganPressed(InputAction.CallbackContext context)
     {
-        if (!this.IsOwner)
-            return;
         if (GolfEscMenuManager.instance.IsMenuOpen)
         {
             Debug.Log("EscMenuOpen. Do not take action!");
             return;
         }
+        RequestSkipMulligan();
+    }
+    // Turns down an offered mulligan, keeping the shot as it landed.
+    public void RequestSkipMulligan()
+    {
+        if (!this.IsOwner)
+            return;
         if (!this.HasPowerUp)
             return;
         if (this.UsedPowerupThisTurn)
@@ -4757,7 +4890,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     #region Misc Actions
     void EnableViewScoreBoard(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableViewScores: " + enable.ToString());
         if (enable)
@@ -4783,7 +4916,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnableZoomOut(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableZoomOut: " + enable.ToString());
         if (enable)
@@ -4799,7 +4932,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     }
     void EnableEscapeMenu(bool enable)
     {
-        if (!this.IsOwner)
+        if (!this.IsLocalHuman)
             return;
         Debug.Log("EnableEscapeMenu: " + enable.ToString());
         if (enable)
@@ -4826,6 +4959,10 @@ public class GolfPlayerTopDown : NetworkBehaviour
     void EnableRocketControls(bool enable)
     {
         if (!this.IsOwner)
+            return;
+        if (!enable)
+            _rocketMove = Vector2.zero;
+        if (this.IsBot)
             return;
         Debug.Log("EnableRocketControls: " + enable.ToString());
         if (enable)

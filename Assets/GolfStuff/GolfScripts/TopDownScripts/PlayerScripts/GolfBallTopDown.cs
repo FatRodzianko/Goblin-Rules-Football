@@ -308,9 +308,7 @@ public class GolfBallTopDown : NetworkBehaviour
             //hitBallCount += hitBallModifer * Time.fixedDeltaTime * _rocketHitBallModifier;
             hitBallCount += hitBallModifer * Time.deltaTime * _rocketHitBallModifier;
             timeInAir += Time.fixedDeltaTime;
-            Vector3 m1 = Vector3.Lerp(hitBallPonts[0], hitBallPonts[1], hitBallCount);
-            Vector3 m2 = Vector3.Lerp(hitBallPonts[1], hitBallPonts[2], hitBallCount);
-            Vector3 newPos = Vector3.Lerp(m1, m2, hitBallCount);
+            Vector3 newPos = GolfBallPhysics.Bezier(hitBallPonts[0], hitBallPonts[1], hitBallPonts[2], hitBallCount);
             Vector3 oldPos = this.transform.position;
 
             fallDirection = newPos - oldPos;
@@ -419,21 +417,7 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     public float GetBallHeightYValue(float ballZValue)
     {
-        float ballObjectY = 0f;
-        if (ballZValue > pixelUnit)
-        {
-            ballObjectY = ballZValue / 4f; // was previous divided by 6f...
-            float mod = ballObjectY % pixelUnit; // 1 pixel = 0.0625 unity units. Getting the modulus of pixelUnits and then subtracting the remainder to make sure the BallObject never moves more than a whole pixel at a time. Removes some of the jittering that was happening without doing this
-            ballObjectY -= mod;
-            /*if (ballObjectY > 5.25f)
-                ballObjectY = 5.25f;*/
-
-            // old way had a cap on ball height. Removing it?
-            //if (ballObjectY > 12f)
-            //    ballObjectY = 12f;
-        }
-
-        return ballObjectY;
+        return GolfBallPhysics.DrawnHeight(ballZValue, pixelUnit);
     }
     void UpdateTrailLine(Sprite currentSprite)
     {
@@ -681,12 +665,7 @@ public class GolfBallTopDown : NetworkBehaviour
         // If the height to use wasn't provided, like for initial hits, then calculate it using some trig stuff
         if (!isHeightIncluded)
         {
-            // The z value will be the "height" of the arc. It will be affected by the launch angle of the hit (hitAngle). Use some trig to calculate where it will be based on known values...
-            var hitAngleRad = launchAngle * Mathf.Deg2Rad;
-            var oppositeHitAngleRad = (90f - launchAngle) * Mathf.Deg2Rad;
-            var rightAngle = 90f * Mathf.Deg2Rad;
-            // https://math.stackexchange.com/questions/2532397/calculate-height-of-triangle-given-angle-and-base
-            controlZ = ((launchDistance / 2) * Mathf.Sin(rightAngle) * Mathf.Sin(hitAngleRad)) / Mathf.Sin(oppositeHitAngleRad);
+            controlZ = GolfBallPhysics.ArcHeight(launchDistance, launchAngle);
 
             if (MyPlayer.UsedPowerupThisTurn && MyPlayer.UsedPowerUpType == "higher")
             {
@@ -731,33 +710,11 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     Vector3 CalculateWindShift(Vector3 trajectoryPoint, Vector2 windDirection, float windPower, float maxHeight, bool isMidPoint)
     {
-        if (windDirection == Vector2.zero || windPower == 0)
-            return trajectoryPoint;
-        Vector3 windShift = windDirection.normalized * windPower * (maxHeight / 25) * 0.75f; // reduce the wind effect by 25% because it seemed too strong? maybe change back later?
-        if (isMidPoint)
-        {
-            windShift /= 2f;
-        }
-        //Debug.Log("CalculateWindShift: Original trajectory point: " + trajectoryPoint.ToString() + " wind shift amount: " + windShift.ToString() + " based on a wind direction of: " + windDirection.ToString() + " and wind power of: " + windPower.ToString() + " and a max height of: " + maxHeight.ToString());
-        windShift += trajectoryPoint;
-        return windShift;
+        return GolfBallPhysics.WindShiftFromHeight(trajectoryPoint, windDirection, windPower, maxHeight, isMidPoint);
     }
     Vector3 CalculateWindShiftFromFlightTime(Vector3 trajectoryPoint, Vector2 windDirection, float windPower, float timeInAir, bool isMidPoint, bool forBounce = false)
     {
-        if (windDirection == Vector2.zero || windPower == 0)
-            return trajectoryPoint;
-        Vector3 windShift = windDirection.normalized * windPower * (timeInAir / 7.5f);
-        if (isMidPoint)
-        {
-            windShift /= 2f;
-        }
-        if (forBounce)
-        {
-            windShift /= 4f;
-        }
-        //Debug.Log("CalculateWindShiftFromFlightTime: Original trajectory point: " + trajectoryPoint.ToString() + " wind shift amount: " + windShift.ToString() + " based on a wind direction of: " + windDirection.ToString() + " and wind power of: " + windPower.ToString() + " and a flight time of: " + timeInAir.ToString());
-        windShift += trajectoryPoint;
-        return windShift;
+        return GolfBallPhysics.WindShiftFromFlightTime(trajectoryPoint, windDirection, windPower, timeInAir, isMidPoint, forBounce);
     }
 
     /*void CalculateHitTrajectory(float hitDistance, float hitAngle, float hitTopSpin, Vector3 hitDirection, Vector2 windDirection, float windPower, bool isHeightIncluded = false, float heightToUse = 0f)
@@ -815,37 +772,11 @@ public class GolfBallTopDown : NetworkBehaviour
 
     public float CalculateInitialVelocity(float angle, float height)
     {
-        // https://www.youtube.com/watch?v=Y8OMCrQ0eUg
-        Debug.Log("CalculateInitialVelocity: Initial angle: " + angle.ToString() + " max height: " + height.ToString());
-        float initialVelocity = 0f;
-
-        // Calculate the velocity upward
-        //float metersPerSecondUpward = Mathf.Sqrt(0-2*Physics2D.gravity.y * height);
-        float metersPerSecondUpward = Mathf.Sqrt(0 - 2 * (-9.8f) * height);
-        //Debug.Log("CalculateInitialVelocity: meters per second upward is: " + metersPerSecondUpward.ToString());
-
-        if (angle == 90f)
-            return metersPerSecondUpward;
-
-        // Given the velocity upward, calculate the velocity at the given angle
-        // Use the upward velocity as the "opposite" side of the right triangle
-        // the angled velocity will be the hypotenuse 
-        // hypotenuse = opposite/Sin(angle)
-        float angle2rad = angle * Mathf.Deg2Rad;
-        initialVelocity = metersPerSecondUpward / Mathf.Sin(angle2rad);
-        //Debug.Log("CalculateInitialVelocity: meters per second at the launch angle is: " + initialVelocity.ToString());
-        return initialVelocity;
+        return GolfBallPhysics.InitialVelocity(angle, height);
     }
     public float CalculateFlightTime(float velocity, float angle)
     {
-        // https://www.omnicalculator.com/physics/projectile-motion
-        float lengthOfFlight = 0f;
-
-        //lengthOfFlight = (2 * velocity * Mathf.Sin(angle * Mathf.Deg2Rad) / Physics2D.gravity.y) * 2; // multiplying by 2 to make it a bit 
-        lengthOfFlight = (2 * velocity * Mathf.Sin(angle * Mathf.Deg2Rad) / Physics2D.gravity.y);
-        //Debug.Log("CalculateFlightTime: the length of the flight in seconds is: " + lengthOfFlight.ToString());
-
-        return -lengthOfFlight;
+        return GolfBallPhysics.FlightTime(velocity, angle);
     }
     float CalculateMaxHeightOfFlight()
     {
@@ -883,7 +814,7 @@ public class GolfBallTopDown : NetworkBehaviour
         if (leftOrRightSpin != 0)
         {
             // Get the rotation from the left or right spin
-            float rotationAngle = 45f * (leftOrRightSpin / MyPlayer.TopSpinPositiveModifer);
+            float rotationAngle = GolfBallPhysics.SideSpinBounceTurn(leftOrRightSpin, MyPlayer.TopSpinPositiveModifer);
             Quaternion rotation = Quaternion.AngleAxis(rotationAngle, Vector3.forward);
             Debug.Log("GetBounces: Left or right spin is not zero. Rotate the following degrees: " + rotationAngle.ToString());
             originalHitDirection = (rotation * originalHitDirection).normalized;
@@ -1103,34 +1034,62 @@ public class GolfBallTopDown : NetworkBehaviour
     //
     string GetGroundMaterial()
     {
-        string material = "";
-
-        //RaycastHit2D[] ground = Physics2D.CircleCastAll(this.transform.position, this.GetComponent<CircleCollider2D>().radius / 2, Vector2.zero, 0f, groundMask);
         RaycastHit2D[] ground = Physics2D.CircleCastAll(this.transform.position, pixelUnit, Vector2.zero, 0f, groundMask);
+        if (ground.Length <= 0)
+            return "fairway";
 
-        if (ground.Length > 0)
+        string material = "";
+        int highestGroundValue = -1;
+        for (int i = 0; i < ground.Length; i++)
         {
-            int highestGroundValue = -1;
-            for (int i = 0; i < ground.Length; i++)
-            {
-                GroundTopDown groundScript = ground[i].collider.GetComponent<GroundTopDown>();
-                GetTileSlopeInformation(groundScript);
-
-                if (_groundTileOrderDictionary.ContainsKey(groundScript.groundType))
-                {
-                    int groundValue = _groundTileOrderDictionary[groundScript.groundType];
-                    if (groundValue > highestGroundValue)
-                    {
-                        //Debug.Log("GetGroundMaterial: " + groundScript.groundType + " has a ground value of " + groundValue + " which is higher than the previous high value of: " + highestGroundValue.ToString());
-                        material = groundScript.groundType;
-                        highestGroundValue = groundValue;
-                    }
-                }
-            }
+            GroundTopDown groundScript = ground[i].collider.GetComponent<GroundTopDown>();
+            GetTileSlopeInformation(groundScript);
+            PickHigherGround(groundScript.groundType, ref material, ref highestGroundValue);
         }
-        else
-            material = "fairway";
-        
+        return material;
+    }
+    // Where ground layers overlap (a green's edge over the fairway), the one higher in the tile order counts.
+    void PickHigherGround(string groundType, ref string material, ref int highestGroundValue)
+    {
+        if (!_groundTileOrderDictionary.TryGetValue(groundType, out int groundValue))
+            return;
+        if (groundValue > highestGroundValue)
+        {
+            material = groundType;
+            highestGroundValue = groundValue;
+        }
+    }
+    // The ground and slope at any point, found the way the ball finds its own, without touching the ball. For the
+    // bots' shot predictor. foundGround is false off every ground tilemap, where the ball reads "fairway" and keeps
+    // whatever slope it last had.
+    public string GroundMaterialAt(Vector2 position, Collider2D[] buffer, out Vector2 slopeDirection, out float slopeModifier, out bool foundGround)
+    {
+        slopeDirection = Vector2.zero;
+        slopeModifier = 0f;
+        // The ground tilemaps are triggers, which a ContactFilter2D skips unless told otherwise.
+        ContactFilter2D filter = new ContactFilter2D();
+        filter.SetLayerMask(groundMask);
+        filter.useTriggers = true;
+        int count = Physics2D.OverlapCircle(position, pixelUnit, filter, buffer);
+        foundGround = count > 0;
+        if (!foundGround)
+            return "fairway";
+
+        string material = "";
+        int highestGroundValue = -1;
+        bool hasSlope = false;
+        for (int i = 0; i < count; i++)
+        {
+            GroundTopDown groundScript = buffer[i].GetComponent<GroundTopDown>();
+            if (groundScript == null)
+                continue;
+            if (!hasSlope && DirectionTileManager.instance != null)
+            {
+                DirectionTileManager.instance.TryGetSlope(groundScript.GetTilePosition(position), out slopeDirection, out slopeModifier);
+                hasSlope = true;
+            }
+            PickHigherGround(groundScript.groundType, ref material, ref highestGroundValue);
+        }
         return material;
     }
     bool KeepBouncing(float previousHeight, string groundMaterial)
@@ -1155,118 +1114,22 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     float GetBounceHeight(float previousHeight, string groundMaterial)
     {
-        float bounceHeight = 0f;
-
-        // never bounce out of a trap? always set number of bounces to 0
-        if (groundMaterial.Contains("trap"))
-            return bounceHeight;
-
-        float bounceHeightModifier = defaultBounceHeightModifier;
-
-        if (groundMaterial.Equals("green"))
-            bounceHeightModifier += 0.05f;
-        else if (groundMaterial.Equals("rough"))
-            bounceHeightModifier -= 0.15f;
-        else if (groundMaterial.Contains("deep rough"))
-            bounceHeightModifier -= 0.25f;
-
-        if (bounceHeightModifier < 0.05f)
-            bounceHeightModifier = 0.05f;
-
-        bounceHeight = previousHeight * bounceHeightModifier;
-
-        if (RainManager.instance.IsRaining)
-        {
-            bounceHeight *= RainManager.instance.RainBounceModifier;
-        }
-
-        return bounceHeight;
+        float rainBounceModifier = RainManager.instance.IsRaining ? RainManager.instance.RainBounceModifier : 1f;
+        return GolfBallPhysics.BounceHeight(previousHeight, groundMaterial, defaultBounceHeightModifier, rainBounceModifier);
     }
 
     float GetBounceDistance(float previousDistance, float spin, string groundMaterial, float bounceHeight, float oldHeight, Vector2 ballDir)
     {
-        float bounceDistance = 0f;
-
-        if (groundMaterial.Contains("trap"))
-            return bounceDistance = 0f;
-
-        float bounceHeightModifer = 0.4f * (bounceHeight / oldHeight);
-        Debug.Log("GetBounceDistance: bounceHeightModifer is: " + bounceHeightModifer.ToString());
-
-        bounceDistance = previousDistance * bounceHeightModifer;
-        float bounceDistanceBackSpinAddition = 0f;
-
-        float spinToUse = spin;
-        if (hasBouncedYet && spinToUse <= -2.5f)
-        {
-            /*spinToUse = (-spin + 1) / 2;
-            if (spinToUse > 5)
-                spinToUse = 5f;*/
-            spinToUse = -spin;
-            bounceDistanceBackSpinAddition = twoBounceDistancesAgo * 0.1f * bounceHeightModifer;
-        }
-        bounceDistance += bounceDistanceBackSpinAddition;
-
-        //Debug.Log("GetBounceDistance: spingToUse is: " + spingToUse.ToString());
-
-        float bounceDistanceModifier = (bounceDistance * spinBounceDistanceModifier * spinToUse);
-        //float bounceDistanceModifier = (bounceDistance * spinBounceDistanceModifier * spin);
-
-        if (bounceDistanceModifier > bounceDistance * 1.5f)
-            bounceDistanceModifier = bounceDistance * 1.5f;
-
-        Debug.Log("GetBounceDistance: bounceDistanceModifier is: " + bounceHeightModifer.ToString());
-
-        bounceDistance += bounceDistanceModifier;
-
-        if (groundSlopeDirection != Vector2.zero && slopeSpeedModifier != 0f)
-        {
-
-            Vector2 bounceVector = ballDir * bounceDistance;
-            Vector2 slopeVector = groundSlopeDirection * slopeSpeedModifier * 7.5f * (Mathf.Abs(bounceDistance) + 0.1f); // adding 0.1 to prevent it from being zero?
-            Vector2 combinedVectors = bounceVector + slopeVector;
-            Debug.Log("GetBounceDistance: Checking for bounce distance modifier due to slope of ground. Bounce vector is: " + bounceVector.ToString() + " Current bounce distance: " + bounceDistance.ToString() + " magnitude of bounce vector is: " + bounceVector.magnitude.ToString() + " slope vector is: " + slopeVector.ToString() + " with a magnitude of: " + slopeVector.magnitude.ToString() + " magnitude of combined vectors is: " + combinedVectors.magnitude.ToString()); ;
-            int distNegOrPos = 1;
-            if (bounceDistance < 0)
-                distNegOrPos = -1;
-            bounceDistance = combinedVectors.magnitude * distNegOrPos;
-            Debug.Log("GetBounceDistance: Checking for bounce distance modifier due to slope of ground. New bounce distance is: " + bounceDistance.ToString());
-        }
-
-        Debug.Log("GetBounceDistance: bounce distance is: " + bounceDistance.ToString());
-        return bounceDistance;
+        return GolfBallPhysics.BounceDistance(previousDistance, spin, groundMaterial, bounceHeight, oldHeight, ballDir,
+            hasBouncedYet, twoBounceDistancesAgo, spinBounceDistanceModifier, groundSlopeDirection, slopeSpeedModifier);
     }
     float GetBounceAngle(float distance, float height)
     {
-        float bounceAngle = 0f;
-        if (distance == 0)
-            return bounceAngle = 90f;
-
-        float adjacenetLength = Mathf.Abs(distance / 2);
-
-        bounceAngle = Mathf.Atan(height / adjacenetLength);
-        bounceAngle = bounceAngle * Mathf.Rad2Deg;
-
-        Debug.Log("GetBounceAngle: returning angle of: " + bounceAngle.ToString());
-        return bounceAngle;
+        return GolfBallPhysics.BounceAngle(distance, height);
     }
     float AdjustSpinForNextBounce(float spin)
     {
-        float newSpin = spin;
-
-        if (newSpin == 0)
-            return newSpin;
-
-        /*if (newSpin < -5f)
-        {
-            newSpin = (-newSpin + 1) / 2;
-            if (newSpin > 5f)
-                newSpin = 5f;
-        }*/
-
-        newSpin *= 0.5f;
-
-        return newSpin;
+        return GolfBallPhysics.NextBounceSpin(spin);
     }
     public bool WillBallRoll()
     {
@@ -1373,59 +1236,20 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     void RollBall(float rollSpeed, Vector2 rollDirection)
     {
-        //original method
-        /*this.rb.MovePosition(rb.position + rollDirection * rollSpeed * Time.fixedDeltaTime);
-        speedMetersPerSecond -= GetGroundRollSpeedModifier(bounceContactGroundMaterial) * Time.fixedDeltaTime;*/
-
-        /*
-        //float actualSpeed = CalculateCurrentSpeed(rb.position, (rb.position + ((rollDirection * rollSpeed) + (groundSlopeDirection * slopeSpeedModifier * 10f)) * Time.fixedDeltaTime));
-        //Vector2 newPos = rb.position + ((rollDirection * rollSpeed) + (groundSlopeDirection * slopeSpeedModifier)) * Time.fixedDeltaTime;
-        //speedMetersPerSecond = CalculateCurrentSpeed(rb.position, newPos) - (GetGroundRollSpeedModifier(bounceContactGroundMaterial) * Time.fixedDeltaTime);
-        //this.rb.MovePosition(rb.position + ((rollDirection * rollSpeed) + (groundSlopeDirection * slopeSpeedModifier * 10f)) * Time.fixedDeltaTime);
-        //this.rb.MovePosition(newPos);
-        */
-
-        //rb.AddForce(-rollDirection * GetGroundRollSpeedModifier(bounceContactGroundMaterial));
-
-        //Debug.Log("RollBall:  the new speed will be: " + speedMetersPerSecond.ToString() + " but the new speed should actually be: " + actualSpeed.ToString());
-        //Debug.Log("Rolling: speedMetersPerSecond: " + speedMetersPerSecond.ToString());
-
-        Vector2 rollVector = rollDirection * rollSpeed;
-        Vector2 slopeVector = groundSlopeDirection * slopeSpeedModifier;
-        //Vector3 currentPos = this.transform.position;
-        Vector3 currentPos = rb.position;
-        //Vector3 nextPos = rb.position + rollDirection * rollSpeed * Time.fixedDeltaTime;
-        //Vector3 nextPos = rb.position + ((rollDirection * rollSpeed) + (groundSlopeDirection * slopeSpeedModifier * 0.5f)) * Time.fixedDeltaTime;
-        Vector3 nextPos = rb.position + ((rollDirection * rollSpeed) + (groundSlopeDirection * slopeSpeedModifier * 0.5f)) * Time.deltaTime;
-        //Debug.Log("RollBall: current position is: " + currentPos.ToString("0.00000000") + " and the next position will be: " + nextPos.ToString("0.00000000"));
-        //this.rb.MovePosition(rb.position + rollDirection * rollSpeed * Time.fixedDeltaTime);
-        //this.rb.MovePosition(rb.position + rollVector + slopeVector);
-        //speedMetersPerSecond -= GetGroundRollSpeedModifier(bounceContactGroundMaterial) * Time.fixedDeltaTime;
-        //float realSpeed = CalculateCurrentSpeed(currentPos, nextPos) - (GetGroundRollSpeedModifier(bounceContactGroundMaterial) * Time.fixedDeltaTime);
-        float realSpeed = CalculateCurrentSpeed(currentPos, nextPos) - (GetGroundRollSpeedModifier(bounceContactGroundMaterial) * Time.deltaTime);
-        //Debug.Log("RollBall: current position is: " + currentPos.ToString("0.00000000") + " and the next position will be: " + nextPos.ToString("0.00000000") + " the speed per seconds WILL BE: " + realSpeed.ToString("0.00000000") + " and the speed previously WAS: " + speedMetersPerSecond.ToString("0.00000000"));
+        Vector2 currentPos = rb.position;
+        Vector2 nextPos = GolfBallPhysics.RollStep(currentPos, rollDirection, rollSpeed, groundSlopeDirection, slopeSpeedModifier, Time.deltaTime);
+        float deceleration = GetGroundRollSpeedModifier(bounceContactGroundMaterial);
         this.rb.MovePosition(nextPos);
-        if (groundSlopeDirection != Vector2.zero && rollDirection == groundSlopeDirection && realSpeed < 0.5f && realSpeed > 0.05f)
-            realSpeed += 0.005f;
-        speedMetersPerSecond = realSpeed;
+        speedMetersPerSecond = GolfBallPhysics.SpeedAfterRollStep(currentPos, nextPos, rollDirection, groundSlopeDirection, deceleration, Time.fixedDeltaTime, Time.deltaTime);
     }
-    float GetGroundRollSpeedModifier(string groundMaterial)
+    public float GetGroundRollSpeedModifier(string groundMaterial)
     {
-        float groundRollSpeedModifier = greenRollSpeedModifier;
-
-        if (groundMaterial.Equals("fairway"))
-            groundRollSpeedModifier = fairwayRollSpeedModifier;
-        else if (groundMaterial.Equals("rough"))
-            groundRollSpeedModifier = roughRollSpeedModifier;
-        else if (groundMaterial.Contains("deep rough"))
-            groundRollSpeedModifier = deepRoughRollSpeedModifier;
-
-        return groundRollSpeedModifier;
+        return GolfBallPhysics.RollDeceleration(groundMaterial, greenRollSpeedModifier, fairwayRollSpeedModifier, roughRollSpeedModifier, deepRoughRollSpeedModifier);
     }
     public void PuttBall(Vector2 directionToPutt, float distanceToPutt)
     {
-        if (distanceToPutt > 20f)
-            distanceToPutt = 20f;
+        if (distanceToPutt > GolfBallPhysics.MaxPuttDistance)
+            distanceToPutt = GolfBallPhysics.MaxPuttDistance;
         movementDirection = directionToPutt.normalized;
         //movementDirection = CalculateWindShiftForPutts(movementDirection);
         launchDistance = distanceToPutt;
@@ -1483,28 +1307,15 @@ public class GolfBallTopDown : NetworkBehaviour
         if (exitSpeed == 0)
             return 0f;
 
-        return exitSpeed * exitSpeed;
+        return GolfBallPhysics.PipeExitRollDistance(exitSpeed);
     }
     public float GetPuttSpeed(float distanceToPutt)
     {
-        float puttSpeed = 0f;
-
-        // https://www.toppr.com/guides/physics-formulas/deceleration-formula/
-        // Given a final velocity of 0, the deceleration rate from the ground type, and the max distance of the putt, calculate the initial speed in meters per second needed to travel that distance
-        puttSpeed = Mathf.Sqrt(Mathf.Abs(0f - (2f * greenRollSpeedModifier * distanceToPutt)));
-
-        Debug.Log("GetPuttSpeed: speed for a distance of " + distanceToPutt.ToString() + " meters would be: " + puttSpeed.ToString());
-
-        return puttSpeed;
+        return GolfBallPhysics.PuttSpeed(distanceToPutt, greenRollSpeedModifier);
     }
     Vector2 GetRollDirection(Vector2 rollDirection, Vector2 slopeDirection)
     {
-
-        Vector2 newDir = (rollDirection * speedMetersPerSecond * Time.fixedDeltaTime) + (slopeDirection * slopeSpeedModifier * Time.fixedDeltaTime);
-        //Vector2 newDir = (rollDirection * speedMetersPerSecond * Time.fixedDeltaTime) + (slopeDirection * slopeSpeedModifier);
-        //Debug.Log("GetRollDirection: initial roll direction: " + rollDirection.ToString() + " slope direction: " + slopeDirection.ToString() + " new direction: " + newDir.ToString() + " new direction normalized: " + newDir.normalized.ToString());
-        return newDir.normalized;
-        //return newDir;
+        return GolfBallPhysics.RollDirection(rollDirection, speedMetersPerSecond, slopeDirection, slopeSpeedModifier, Time.fixedDeltaTime);
     }
     public void BallRolledIntoHole(HoleTopDown holeRolledInto)
     {
@@ -1724,35 +1535,16 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     Vector2 ShiftTrajectoryForSideSpin(float spinValue, Vector2 startPoint, Vector2 midPoint, Vector2 dir, float heightValue)
     {
-        Vector2 shift = Vector2.zero;
-
-        if (spinValue == 0f)
-            return shift;
-        // old way
-        //Vector2 perp = GetPerpendicular(dir, spinValue);
-        //shift = midPoint + (perp * (heightValue) * (Mathf.Abs(spinValue) / MyPlayer.TopSpinPositiveModifer));
-
-        // get the length of the adjacent side
-        float lengthOfAdjacent = Vector2.Distance(midPoint, startPoint);
-        // get the angle between adjacent side and hypo
-        float rotAngle = 45f * (spinValue / MyPlayer.TopSpinPositiveModifer);
-        // flip the angle because this is the curved trajectory??? something like that hard to explain sorry
-        rotAngle *= -1f;
-        // Get the direction of the hypo
-        Quaternion rot = Quaternion.AngleAxis(rotAngle, Vector3.forward);
-        Vector2 hypoDir = (rot * dir).normalized;
-        // convert angle to radians
-        rotAngle *= Mathf.Deg2Rad;
-        float lengthOfHypo = lengthOfAdjacent / (Mathf.Cos(rotAngle));
-        // Calculate where the hypo ends based on the length of the hypo, its direction and its starting point
-        shift = (hypoDir * lengthOfHypo) + startPoint;
-
-
-        return shift;
+        return GolfBallPhysics.SideSpinControlPoint(spinValue, MyPlayer.TopSpinPositiveModifer, startPoint, midPoint, dir);
     }
     public void UpdateGroundMaterial()
     {
         this.bounceContactGroundMaterial = GetGroundMaterial();
+    }
+    // A ball that comes down here drops straight into the cup.
+    public bool IsOverHole(Vector2 position)
+    {
+        return Physics2D.OverlapCircle(position, GetComponent<CircleCollider2D>().radius / 2, _golfHoleLayerMask) != null;
     }
     bool DidBallLandInHole()
     {
@@ -1764,9 +1556,7 @@ public class GolfBallTopDown : NetworkBehaviour
             return landInHole;
         }
 
-        RaycastHit2D[] hit2Ds = Physics2D.CircleCastAll(ballPos, this.GetComponent<CircleCollider2D>().radius / 2, Vector2.zero, 0f, _golfHoleLayerMask);
-        if (hit2Ds.Length > 0)
-            landInHole = true;
+        landInHole = IsOverHole(ballPos);
         Debug.Log("DidBallLandInHole: " + landInHole.ToString() + " at position: " + ballPos.ToString());
         // maybe play a "boom shackalacka sound clip (recorded from myself saying it and modified in audacity) if it is a dunk shot? Would need to pass "HasBouncedYet" or whatever I called that variable so I can check that?
         return landInHole;
@@ -1909,16 +1699,7 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     public bool DoesBallHitObject(float obstalceUnityUnits, float ballUnityUnits, float obstacleStartHeight = 0f)
     {
-        bool doesBallHitObject = false;
-        if (ballUnityUnits < obstalceUnityUnits && ballUnityUnits >= obstacleStartHeight)
-        {
-            doesBallHitObject = true;
-        }
-        else
-        {
-            doesBallHitObject = false;
-        }
-        return doesBallHitObject;
+        return GolfBallPhysics.HitsObstacle(obstalceUnityUnits, ballUnityUnits, obstacleStartHeight);
     }
     void BounceOffTheObstacle(bool softBounce, float bounceModifier = 1.0f, bool bounceOffTop = false)
     {
@@ -2045,7 +1826,7 @@ public class GolfBallTopDown : NetworkBehaviour
         */
         float softBounceModifier = GetSoftBounceModifier(softBounce);
         //speedMetersPerSecond *= (0.8f * softBounceModifier);
-        speedMetersPerSecond *= (0.8f * bounceModifier);
+        speedMetersPerSecond *= (GolfBallPhysics.RollingBounceSpeedShare * bounceModifier);
 
         // Instead of all this, do the following?
         // Get the direction of the collision point to the center of the collider. That will be the perpendicular angle of the ball to the collider
@@ -2067,7 +1848,7 @@ public class GolfBallTopDown : NetworkBehaviour
         Debug.Log("BounceBallOffMiniGolfWall: ballPos: " + ballPos.ToString()  + " and a collision normal of: " + collisionNormal.ToString());
         Vector2 oldDir = movementDirection;
 
-        speedMetersPerSecond *= (0.8f * bounceModifier);
+        speedMetersPerSecond *= (GolfBallPhysics.RollingBounceSpeedShare * bounceModifier);
 
         Vector2 newDir = Vector2.Reflect(oldDir, collisionNormal).normalized;
 
@@ -2076,7 +1857,7 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     IEnumerator BouncedOffObstacleCoolDown()
     {
-        yield return new WaitForSeconds(0.15f);
+        yield return new WaitForSeconds(GolfBallPhysics.BounceCooldownSeconds);
         this.BouncedOffObstacle = false;
     }
     Vector2 CalculateWindShiftForPutts(Vector2 oldDir)
@@ -2115,16 +1896,7 @@ public class GolfBallTopDown : NetworkBehaviour
     }
     Vector2 BounceOffSlope()
     {
-        Vector2 bounceOffSlope = Vector2.zero;
-
-        if (groundSlopeDirection == Vector2.zero || slopeSpeedModifier == 0f)
-            return bounceOffSlope;
-
-        bounceOffSlope = groundSlopeDirection * slopeSpeedModifier * 10f; // was originally multipied by 7.5f before I lowered the slope modifiers on the DirectionTileManager
-
-        Debug.Log("BounceOffSlope: new bounce direction modifier off a slope with the following modifier: " + bounceOffSlope.ToString() + " and normalized is: " + bounceOffSlope.normalized.ToString());
-
-        return bounceOffSlope;
+        return GolfBallPhysics.SlopeBounceShift(groundSlopeDirection, slopeSpeedModifier);
     }
     //
     // OLD WAY

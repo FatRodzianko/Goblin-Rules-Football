@@ -58,6 +58,9 @@ public class DirectionTileManager : MonoBehaviour
     }
     [SerializeField] public List<TileSlopeAndSpeedMapping> TileToSlopeMap = new List<TileSlopeAndSpeedMapping>();
     [SerializeField] List<Vector3Int> _tilePositionsWithSlopes = new List<Vector3Int>();
+    // The same positions, for constant-time lookups.
+    readonly HashSet<Vector3Int> _slopePositions = new HashSet<Vector3Int>();
+    readonly Dictionary<TileBase, TileSlopeAndSpeedMapping> _slopeByTile = new Dictionary<TileBase, TileSlopeAndSpeedMapping>();
     /*
     [Serializable]
     public struct TileSlopeDirectionAndSpeed
@@ -197,6 +200,7 @@ public class DirectionTileManager : MonoBehaviour
     void MapTiles()
     {
         TileToSlopeMap.Clear();
+        _slopeByTile.Clear();
         foreach (Tile tile in _slopeTiles)
         {
             if (TileToSlopeMap.Any(x => x.TileType == tile))
@@ -274,34 +278,43 @@ public class DirectionTileManager : MonoBehaviour
     public void GetTilesWithSlopes()
     {
         _tilePositionsWithSlopes.Clear();
+        _slopePositions.Clear();
         foreach (var pos in _directionTiles.cellBounds.allPositionsWithin)
         {
             Vector3Int localPlace = new Vector3Int(pos.x, pos.y, pos.z);
             if (_directionTiles.HasTile(localPlace))
             {
                 _tilePositionsWithSlopes.Add(localPlace);
+                _slopePositions.Add(localPlace);
             }
         }
     }
     public Tuple<Vector2, float> GetSlopeDirection(Vector3Int tilePos)
     {
-        // Get the cell position that the ball is on
-        //Vector3Int tileBallIsOn = MyTiles.WorldToCell(ballPos);
-        // Check to see if that tile has a slope
-        if (_tilePositionsWithSlopes.Contains(tilePos))
-        {
-            //TileSlopeDirectionAndSpeed slopeToReturn = TilesWithSlope.FirstOrDefault(x => x.TilePosition == tilePos);
-            //return new Tuple<Vector2, float>(slopeToReturn.SlopeDirection, slopeToReturn.SlopeSpeedModifier);
+        TryGetSlope(tilePos, out Vector2 direction, out float speedModifier);
+        return new Tuple<Vector2, float>(direction, speedModifier);
+    }
 
-            TileBase tile = _directionTiles.GetTile(tilePos);
-            //TileSlopeAndSpeedMapping tileToSlopeMap = TileToSlopeMap.FirstOrDefault(x => x.TileType == tile);
-            TileSlopeAndSpeedMapping tileToSlopeMap = TileToSlopeMap.FirstOrDefault(x => x.TileName == tile.name);
-            return new Tuple<Vector2, float>(tileToSlopeMap.SlopeDirection, tileToSlopeMap.SlopeSpeedModifier);
-
-        }
-        else // If the tile position isn't in the list of tiles with slopes, return a direction of 0 and a speed modifier of 0f
+    // The slope on a tile, without allocating: the bots' shot prediction asks this for every step of every roll it
+    // tries. False, with no slope, where the tile has none.
+    public bool TryGetSlope(Vector3Int tilePos, out Vector2 direction, out float speedModifier)
+    {
+        direction = Vector2.zero;
+        speedModifier = 0f;
+        if (!_slopePositions.Contains(tilePos))
+            return false;
+        TileBase tile = _directionTiles.GetTile(tilePos);
+        if (tile == null)
+            return false;
+        if (!_slopeByTile.TryGetValue(tile, out TileSlopeAndSpeedMapping mapping))
         {
-            return new Tuple<Vector2, float>(Vector2.zero, 0f);
+            // Matched by name: a course's tiles are not always the same objects as the ones in the slope list.
+            string tileName = tile.name;
+            mapping = TileToSlopeMap.FirstOrDefault(x => x.TileName == tileName);
+            _slopeByTile[tile] = mapping;
         }
+        direction = mapping.SlopeDirection;
+        speedModifier = mapping.SlopeSpeedModifier;
+        return true;
     }
 }

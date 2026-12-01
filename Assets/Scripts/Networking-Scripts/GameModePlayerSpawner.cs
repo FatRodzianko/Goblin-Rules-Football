@@ -81,6 +81,34 @@ public class GameModePlayerSpawner : MonoBehaviour
         if (_addToDefaultScene)
             _networkManager.SceneManager.AddOwnerToDefaultScene(nob);
     }
+    // A Golf bot is the same player prefab, owned by the host. Everything it needs is set before the spawn, so it
+    // arrives with the object (and IsBot is in place before any hook reads it).
+    public NetworkPlayer SpawnGolfBot(NetworkConnection hostConnection, string botName, Color ballColor, GolfBotDifficulty difficulty)
+    {
+        if (_playerPrefab == null || hostConnection == null || !hostConnection.IsHost)
+            return null;
+        Vector3 position;
+        Quaternion rotation;
+        SetSpawn(_playerPrefab.transform, out position, out rotation);
+        NetworkObject nob = _networkManager.GetPooledInstantiated(_playerPrefab, position, rotation, true);
+        NetworkPlayer bot = nob.GetComponent<NetworkPlayer>();
+        if (bot == null)
+        {
+            Destroy(nob.gameObject);
+            return null;
+        }
+        bot.IsBot = true;
+        bot.JoinNumber = _nextGolfJoinNumber++;
+        bot.PlayerName = botName;
+        bot.IsReady = true;
+        bot.BallColor = ballColor;
+        bot.BotDifficulty = difficulty;
+        _networkManager.ServerManager.Spawn(nob, hostConnection);
+        bot.ServerSpawned();
+        if (_addToDefaultScene)
+            _networkManager.SceneManager.AddOwnerToDefaultScene(nob);
+        return bot;
+    }
     private void SetSpawn(Transform prefab, out Vector3 pos, out Quaternion rot)
     {
         // No spawns specified.
