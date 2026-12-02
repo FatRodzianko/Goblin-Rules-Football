@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 // The "clubs can be switched" prompt beside the club selection: an up arrow, the key bound to ChangeClub,
 // and a down arrow. It flashes red when a switch is refused, which happens wherever the ground leaves only
-// one legal club, and pulses yellow while the same key would give the Golf cowboy a yeehaw.
+// one legal club, and pulses yellow a few times when the same key starts to give the Golf cowboy a yeehaw.
 public class ClubSwitchIndicator : MonoBehaviour
 {
     [Header("Parts")]
@@ -22,12 +22,16 @@ public class ClubSwitchIndicator : MonoBehaviour
     [SerializeField] private Color _yeehawColor = Color.yellow;
     [Tooltip("Seconds for one white-yellow-white pulse.")]
     [SerializeField] private float _yeehawPulsePeriod = 0.8f;
+    [Tooltip("Pulses played each time a yeehaw becomes possible, after which the prompt goes back to normal.")]
+    [SerializeField] private int _yeehawPulseCount = 3;
 
     private Color _upArrowColor = Color.white;
     private Color _downArrowColor = Color.white;
     private Color _keyTextColor = Color.white;
     private Coroutine _flashRoutine;
     private bool _yeehawReady;
+    private bool _yeehawPulsing;
+    private float _yeehawPulseStartedAt;
 
     // An arrow was clicked, +1 or -1. What a direction means is for whoever owns the clubs to decide;
     // this only reports which way was asked for.
@@ -46,25 +50,53 @@ public class ClubSwitchIndicator : MonoBehaviour
     {
         _flashRoutine = null;
         _yeehawReady = false;
+        _yeehawPulsing = false;
         ApplyFlashColors(_refusedColor, 1f);
     }
     private void Update()
     {
-        // A refused flash plays over the pulse.
-        if (!_yeehawReady || _flashRoutine != null)
+        if (!_yeehawPulsing)
             return;
 
-        float pulse = Mathf.PingPong(Time.unscaledTime * 2f / _yeehawPulsePeriod, 1f);
-        ApplyFlashColors(_yeehawColor, pulse);
+        float elapsed = Time.unscaledTime - _yeehawPulseStartedAt;
+        if (elapsed >= _yeehawPulsePeriod * _yeehawPulseCount)
+        {
+            StopYeehawPulse();
+            return;
+        }
+
+        // A refused flash plays over the pulse.
+        if (_flashRoutine != null)
+            return;
+
+        // Starts and ends on the normal colours, so stopping after a whole pulse leaves no jump.
+        float backToNormal = 1f - Mathf.PingPong(elapsed * 2f / _yeehawPulsePeriod, 1f);
+        ApplyFlashColors(_yeehawColor, backToNormal);
     }
-    // Pulses the arrows and key while pressing it would greet the Golf cowboy.
+    // Pulses the arrows and key a few times when pressing it starts to greet the Golf cowboy.
     public void SetYeehawReady(bool ready)
     {
         if (_yeehawReady == ready)
             return;
 
         _yeehawReady = ready;
-        if (!ready && _flashRoutine == null)
+        if (ready)
+        {
+            _yeehawPulsing = true;
+            _yeehawPulseStartedAt = Time.unscaledTime;
+        }
+        else
+        {
+            StopYeehawPulse();
+        }
+    }
+    private void StopYeehawPulse()
+    {
+        if (!_yeehawPulsing)
+            return;
+
+        _yeehawPulsing = false;
+        if (_flashRoutine == null)
             ApplyFlashColors(_yeehawColor, 1f);
     }
     // Read fresh rather than cached: bindings are loaded from saved overrides at startup and can be

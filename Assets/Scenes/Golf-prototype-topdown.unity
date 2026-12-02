@@ -630086,7 +630086,7 @@ MonoBehaviour:
   _ringMin: 3
   _ringMax: 16
   _fallbackRingMax: 24
-  _alwaysFirstHole: 1
+  _alwaysFirstHole: 0
   _drawGizmos: 1
 --- !u!4 &2146926124
 Transform:

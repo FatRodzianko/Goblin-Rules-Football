@@ -158,8 +158,8 @@ public sealed class GolfCowboyRoute
         public Statue Statue;
     }
 
-    // The two lean spots each leanable obstacle near the cup sets on its prefab, one on either side. He faces away
-    // from the obstacle, so it sits behind his shoulder.
+    // The two spots each obstacle near the cup with a LeanSpots component sets on its prefab, one on either side. He
+    // faces away from the obstacle, so it sits behind his shoulder.
     private List<LeanCandidate> FindLeanCandidates(Vector2 cup, float ringMax)
     {
         List<LeanCandidate> candidates = new List<LeanCandidate>();
@@ -168,15 +168,18 @@ public sealed class GolfCowboyRoute
         for (int i = 0; i < hits.Length; i++)
         {
             EnvironmentObstacleTopDown obstacle = hits[i].GetComponentInParent<EnvironmentObstacleTopDown>();
-            if (obstacle == null || !obstacle.CanBeLeanedOn || !seen.Add(obstacle))
+            if (obstacle == null || !seen.Add(obstacle))
+                continue;
+            LeanSpots leanSpots = obstacle.GetComponent<LeanSpots>();
+            if (leanSpots == null)
                 continue;
 
             Statue statue = obstacle.Statue;
             if (statue != null && statue.IsDestroyed)
                 continue;
 
-            TryAddLeanCandidate(candidates, obstacle.LeanSpotLeft, true, obstacle, statue, cup, ringMax);
-            TryAddLeanCandidate(candidates, obstacle.LeanSpotRight, false, obstacle, statue, cup, ringMax);
+            TryAddLeanCandidate(candidates, leanSpots.Left, true, obstacle, statue, cup, ringMax);
+            TryAddLeanCandidate(candidates, leanSpots.Right, false, obstacle, statue, cup, ringMax);
         }
         return candidates;
     }

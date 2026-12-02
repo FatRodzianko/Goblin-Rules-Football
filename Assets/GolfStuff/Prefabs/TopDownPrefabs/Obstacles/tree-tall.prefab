@@ -12,6 +12,7 @@ GameObject:
   - component: {fileID: 3242764099064991487}
   - component: {fileID: 8473381513392997077}
   - component: {fileID: 8166354678133470489}
+  - component: {fileID: 7400037487223630152}
   m_Layer: 27
   m_Name: tree-tall
   m_TagString: GolfEnvironmentObstacle
@@ -182,9 +183,20 @@ MonoBehaviour:
   _isLandMine: 0
   _isLandMineInnerCircle: 0
   _landMineScript: {fileID: 0}
-  _canBeLeanedOn: 1
-  _leanSpotLeft: {x: -0.95, y: 0.15}
-  _leanSpotRight: {x: 0.825, y: 0.15}
+--- !u!114 &7400037487223630152
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4690552690983110126}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6eef4aada802e34438c17ec1721e2b74, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeanSpots
+  _left: {x: -0.7625, y: 0.15}
+  _right: {x: 0.7625, y: 0.15}
 --- !u!1 &5997640862347288707
 GameObject:
   m_ObjectHideFlags: 0

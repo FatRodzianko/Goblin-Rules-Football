@@ -17,6 +17,7 @@ GameObject:
   - component: {fileID: 3432858679223941275}
   - component: {fileID: 5434865612403811146}
   - component: {fileID: 2452447529520024882}
+  - component: {fileID: 1631020970776746259}
   m_Layer: 27
   m_Name: statue-bad-weather
   m_TagString: Statue
@@ -429,9 +430,20 @@ MonoBehaviour:
   _isLandMine: 0
   _isLandMineInnerCircle: 0
   _landMineScript: {fileID: 0}
-  _canBeLeanedOn: 1
-  _leanSpotLeft: {x: -0.875, y: -0.1875}
-  _leanSpotRight: {x: 0.5625, y: -0.1875}
+--- !u!114 &1631020970776746259
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2370977877022451249}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6eef4aada802e34438c17ec1721e2b74, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::LeanSpots
+  _left: {x: -0.875, y: -0.1875}
+  _right: {x: 0.5625, y: -0.1875}
 --- !u!1 &2370977878139627932
 GameObject:
   m_ObjectHideFlags: 0

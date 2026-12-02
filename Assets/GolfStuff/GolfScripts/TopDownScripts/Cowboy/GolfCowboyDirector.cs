@@ -23,7 +23,7 @@ public class GolfCowboyDirector : MonoBehaviour
 
     [Header("Testing")]
     [Tooltip("Always visit the course's first hole instead of a random one.")]
-    [SerializeField] private bool _alwaysFirstHole = true;
+    [SerializeField] private bool _alwaysFirstHole;
     [SerializeField] private bool _drawGizmos = true;
 
     private int _cowboyHoleIndex = -1;
