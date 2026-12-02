@@ -429,6 +429,9 @@ MonoBehaviour:
   _isLandMine: 0
   _isLandMineInnerCircle: 0
   _landMineScript: {fileID: 0}
+  _canBeLeanedOn: 1
+  _leanSpotLeft: {x: -0.875, y: -0.1875}
+  _leanSpotRight: {x: 0.5625, y: -0.1875}
 --- !u!1 &2370977878139627932
 GameObject:
   m_ObjectHideFlags: 0

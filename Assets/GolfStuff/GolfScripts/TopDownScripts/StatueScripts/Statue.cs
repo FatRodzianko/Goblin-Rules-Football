@@ -31,6 +31,8 @@ public class Statue : NetworkBehaviour
     private readonly SyncVar<float> _syncHealth = new SyncVar<float>(5f);
     public float Health { get => _syncHealth.Value; set => _syncHealth.Value = value; }
     [SerializeField] float _lastDamageTime = 0f;
+    // Smashed: health has run out. Health is written by the server only, so this is exact on the server.
+    public bool IsDestroyed => Health <= 0f;
     [SerializeField] float _lastDamageThreshold = 0.5f;
 
     [Header("Collider Stuff")]

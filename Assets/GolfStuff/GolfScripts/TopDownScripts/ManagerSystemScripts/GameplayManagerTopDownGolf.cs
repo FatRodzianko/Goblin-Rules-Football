@@ -79,6 +79,12 @@ public class GameplayManagerTopDownGolf : NetworkBehaviour
     // still on the tee. Static so a listener does not have to exist in a particular order relative to
     // this scene object; listeners subscribe for as long as they live and drop the handler when destroyed.
     public static event Action<GolfPlayerTopDown, bool> TurnStarted;
+    // Server only. The first player on a hole has finished their tee shot.
+    public static event Action ServerFirstTeeShotTaken;
+    // Server only. A turn is about to be offered to CurrentPlayer.
+    public static event Action ServerTurnPrompting;
+    // Server only. The hole is over: the next one is about to load, or the game is ending.
+    public static event Action ServerHoleEnding;
     private readonly SyncVar<int> _syncCurrentPlayerNetId = new SyncVar<int>();
     public int CurrentPlayerNetId { get => _syncCurrentPlayerNetId.Value; set => _syncCurrentPlayerNetId.Value = value; }
 
@@ -671,6 +677,8 @@ public class GameplayManagerTopDownGolf : NetworkBehaviour
         Debug.Log("PlayerTeedOff: After doing GolfPlayersInTeeOffOrder.Remove(submittingPlayer): Count of all players: " + GolfPlayers.Count.ToString() + " count of Players in tee off order: " + GolfPlayersInTeeOffOrder.Count.ToString());
         _haveAllPlayersTeedOff = HaveAllPlayersTeedOff();
         Debug.Log("PlayerTeedOff: After doing _haveAllPlayersTeedOff = HaveAllPlayersTeedOff(): Count of all players: " + GolfPlayers.Count.ToString() + " count of Players in tee off order: " + GolfPlayersInTeeOffOrder.Count.ToString());
+        if (_numberOfPlayersTeedOff == 1)
+            ServerFirstTeeShotTaken?.Invoke();
 
     }
     [Server]
@@ -1044,6 +1052,7 @@ public class GameplayManagerTopDownGolf : NetworkBehaviour
         if (Time.time < _lastNewHoleTime + 0.25f)
             return;
         _lastNewHoleTime = Time.time;
+        ServerHoleEnding?.Invoke();
         CurrentHoleIndex++;
         CurrentTurnNumber = 0;
         LastTurnWithWeatherChange = 0;
@@ -1176,9 +1185,11 @@ public class GameplayManagerTopDownGolf : NetworkBehaviour
         CurrentPlayer.RpcEnablePlayerMessageForNewTurn(true);
         //UpdateUIForCurrentPlayer(CurrentPlayer);
         RpcUpdateUIForCurrentPlayer(CurrentPlayer, true);
+        ServerTurnPrompting?.Invoke();
     }
     async void EndGame()
     {
+        ServerHoleEnding?.Invoke();
         AddPlayersOutOfCommissionBack();
 
         // The below commented out section tells all players at once that the game has ended, causing the UI from each player to overlap. This will be more useful for networked multiplayer, but my "local multiplayer" should instead do it sequentially like below

@@ -48,6 +48,11 @@ public class TileMapManager : MonoBehaviour
             return _waterTrapMap;
         }
     }
+    public Tilemap GreenMap => _greenMap;
+    public Tilemap DirectionTilesMap => _directionTilesMap;
+    public Tilemap MiniGolfWallsMap => _miniGolfWalls;
+    // The loaded hole's course box, the area the camera is held inside. Null until a hole is loaded.
+    public PolygonCollider2D CourseBounds { get; private set; }
     private void Start()
     {
         if(!_myCamera)
@@ -621,6 +626,7 @@ public class TileMapManager : MonoBehaviour
         // Spawn the camera bounding box and add it to the camera
         GameObject boundingBox = Instantiate(_cameraBoundingBox, hole.CameraBoundingBoxPos, Quaternion.identity);
         PolygonCollider2D polygonCollider = boundingBox.GetComponent<PolygonCollider2D>();
+        CourseBounds = polygonCollider;
 
         // Check if TileMapManager has a reference to the camera or not
         if (!_myCamera)

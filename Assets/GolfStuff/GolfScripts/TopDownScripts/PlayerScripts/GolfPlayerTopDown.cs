@@ -290,6 +290,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
     [Header("controls")]
     [SerializeField] public bool PromptPlayerControls = false;
     [SerializeField] bool _aimingActionsEnabled = false;
+    bool _yeehawEnabled = false;
     bool _zoomOutAimEnabled = false;
 
     private void Awake()
@@ -1192,6 +1193,8 @@ public class GolfPlayerTopDown : NetworkBehaviour
         }
         ResethitTopSpinForNewTurn();
         PlayerChooseDirectionAndDistance(false);
+        // Before aiming switches change-club back on for changing clubs.
+        EnableYeehaw(false);
         //EnableAimPositionControls(true);
         EnableAimingActions(true);
         EnableRocketControls(false);
@@ -4498,11 +4501,63 @@ public class GolfPlayerTopDown : NetworkBehaviour
         EnableCancelHit(true);
         EnableStartHit(true);
         EnableUsePowerUp(false);
+        EnableYeehaw(true);
 
     }
     void ChangeClubButtonPressed(InputAction.CallbackContext context)
     {
         HandleClubSwitchRequested(1);
+    }
+    // From confirming the aim until the swing, the golfer is looking out from their ball: when the Golf cowboy counts
+    // as seen. DirectionAndDistanceChosen alone stays set through the shot and into the next turn's setup.
+    // Local human only.
+    public bool IsHoldingConfirmedAim => DirectionAndDistanceChosen && (_yeehawEnabled || _moveHitMeterIcon);
+    // Whether the change-club press would greet the Golf cowboy right now: aim confirmed, meter not started.
+    // Local human only.
+    public bool CanYeehaw => _yeehawEnabled && DirectionAndDistanceChosen && !_moveHitMeterIcon;
+    // Pulses the change-club prompt while a yeehaw is possible.
+    public void ShowYeehawReady(bool ready)
+    {
+        if (!this.IsLocalHuman || !_clubSwitchIndicator)
+            return;
+        _clubSwitchIndicator.SetYeehawReady(ready);
+    }
+    // With the aim confirmed the club can't change, so the change-club press greets the Golf cowboy instead.
+    void EnableYeehaw(bool enable)
+    {
+        if (!this.IsLocalHuman)
+            return;
+        InputAction changeClub = InputManagerGolf.Controls.AimingActions.ChangeClub;
+        if (enable)
+        {
+            changeClub.Enable();
+            // Added with +=, so a second enable would send every press twice.
+            if (!_yeehawEnabled)
+                changeClub.performed += YeehawPressed;
+            _yeehawEnabled = true;
+        }
+        else
+        {
+            if (!_yeehawEnabled)
+                return;
+            changeClub.performed -= YeehawPressed;
+            _yeehawEnabled = false;
+            // Aiming uses the same action for changing clubs; leave it on if aiming has it.
+            if (!_aimingActionsEnabled)
+                changeClub.Disable();
+        }
+    }
+    void YeehawPressed(InputAction.CallbackContext context)
+    {
+        if (!this.IsLocalHuman)
+            return;
+        if (GolfEscMenuManager.instance.IsMenuOpen)
+            return;
+        // Shares the change-club action, which is also live while aiming.
+        if (!CanYeehaw)
+            return;
+        if (GolfCowboy.Current != null)
+            GolfCowboy.Current.LocalTryYeehaw(this);
     }
     // Clicking an arrow is just another way of asking for the next club, so it passes the same gates
     // the key does.
@@ -4746,6 +4801,8 @@ public class GolfPlayerTopDown : NetworkBehaviour
             return;
 
         PlayerChooseDirectionAndDistance(false);
+        // Before aiming switches change-club back on for changing clubs.
+        EnableYeehaw(false);
         //EnableAimPositionControls(true);
         EnableAimingActions(true);
         EnableRocketControls(false);
@@ -4801,6 +4858,7 @@ public class GolfPlayerTopDown : NetworkBehaviour
         //Disable CancelHit and StartHit controls
         EnableStartHit(false);
         EnableCancelHit(false);
+        EnableYeehaw(false);
 
 
         StartHitMeterSequence();

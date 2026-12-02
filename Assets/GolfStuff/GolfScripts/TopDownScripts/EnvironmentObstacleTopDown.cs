@@ -50,6 +50,14 @@ public class EnvironmentObstacleTopDown : MonoBehaviour
     [SerializeField] bool _isLandMineInnerCircle = false;
     [SerializeField] LandMineScript _landMineScript;
 
+    [Header("Cowboy")]
+    [Tooltip("The Golf cowboy may lean against this while he smokes.")]
+    [SerializeField] private bool _canBeLeanedOn = false;
+    [Tooltip("Where his feet go when he leans with this on his right, relative to this object. He faces left there.")]
+    [SerializeField] private Vector2 _leanSpotLeft = new Vector2(-1f, -0.125f);
+    [Tooltip("Where his feet go when he leans with this on his left, relative to this object. He faces right there.")]
+    [SerializeField] private Vector2 _leanSpotRight = new Vector2(1f, -0.125f);
+
     [Header("Spawn Protection")]
     bool _spawnProtection = true;
 
@@ -62,6 +70,11 @@ public class EnvironmentObstacleTopDown : MonoBehaviour
     public float RollingBounceModifier => _isStatue ? _bounceModifier : GetBounceModifier(0f);
     // The statue this is, or null. A ball that hits a statue hard enough breaks it and carries on.
     public Statue Statue => _isStatue ? _myStatue : null;
+    public bool CanBeLeanedOn => _canBeLeanedOn;
+    public Vector2 LeanSpotLeft => (Vector2)transform.position + _leanSpotLeft;
+    public Vector2 LeanSpotRight => (Vector2)transform.position + _leanSpotRight;
+    public bool IsHoleFlag => _isHoleFlag;
+    public Collider2D MyCollider => _myCollider;
 
     // Start is called before the first frame update
     void Start()
@@ -613,4 +626,12 @@ public class EnvironmentObstacleTopDown : MonoBehaviour
         this._spawnProtection = false;
     }
 
+    private void OnDrawGizmosSelected()
+    {
+        if (!_canBeLeanedOn)
+            return;
+        Gizmos.color = new Color(1f, 0.5f, 0f, 1f);
+        Gizmos.DrawWireSphere(LeanSpotLeft, 0.1f);
+        Gizmos.DrawWireSphere(LeanSpotRight, 0.1f);
+    }
 }
