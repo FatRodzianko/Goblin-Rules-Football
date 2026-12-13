@@ -36,6 +36,16 @@ public class GameplayManager : NetworkBehaviour
     private readonly SyncVar<int> _syncMercyRulePointDifferential = new SyncVar<int>();
     public int mercyRulePointDifferential { get => _syncMercyRulePointDifferential.Value; set => _syncMercyRulePointDifferential.Value = value; }
 
+    // Announcer sound pools. The server picks each line's clip and sends its index, so every machine plays the same one.
+    private const string AnnouncerTouchdown = "touchdown-touchdown";
+    private const string AnnouncerTheKickIs = "kick-the-kick-is";
+    private const string AnnouncerKickGood = "kick-good";
+    private const string AnnouncerKickNotGood = "kick-not-good";
+    private const string AnnouncerKickBlocked = "kick-blocked";
+    private const string AnnouncerGreenWins = "game-green-wins";
+    private const string AnnouncerGreyWins = "game-grey-wins";
+    private const string AnnouncerDraw = "game-draw";
+
     [Header("Local GamePlayers")]
     [SerializeField] private GameObject LocalGamePlayer;
     [SerializeField] private GamePlayer LocalGamePlayerScript;
@@ -685,7 +695,7 @@ public class GameplayManager : NetworkBehaviour
             }
         }
 
-        RpcTouchDownScored(wasGrey, goblinNetId);
+        RpcTouchDownScored(wasGrey, goblinNetId, PickAnnouncerClip(AnnouncerTouchdown));
         IEnumerator touchdownToKickAfterTransition = GameplayToKickAfterTransition();
         StartCoroutine(touchdownToKickAfterTransition);
         StopPossessionRoutinesForPlayers();
@@ -705,7 +715,7 @@ public class GameplayManager : NetworkBehaviour
         ResetAllGoblinStatuses();
     }
     [ObserversRpc]
-    void RpcTouchDownScored(bool wasGrey, int goblinId)
+    void RpcTouchDownScored(bool wasGrey, int goblinId, int announcerClip)
     {
         Debug.Log("RpcTouchDownScored: " + wasGrey.ToString() + " and goblin netid of : " + goblinId.ToString());
         touchDownText.text = "TOUCHDOWN!";
@@ -725,7 +735,7 @@ public class GameplayManager : NetworkBehaviour
         GameObject scoringGoblin = ObjectLookup.Get(goblinId).gameObject;
         LocalGamePlayerScript.FollowSelectedGoblin(scoringGoblin.transform);
         SoundManager.instance.PlaySound("touchdown-cheer", 0.75f);
-        SoundManager.instance.PlaySound("touchdown-touchdown", 1.0f);
+        SoundManager.instance.PlaySound(AnnouncerTouchdown, announcerClip, 1.0f);
     }
     [Server]
     public void ActivateGameTimer(bool activate)
@@ -1059,7 +1069,7 @@ public class GameplayManager : NetworkBehaviour
         ResetAllGoblinStatuses();
         TeamManager.instance.BlockedKick(!scoringTeamIsGrey);
         TeamManager.instance.KickAfterAttempts(scoringTeamIsGrey, false);
-        RpcKickAfterAttemptWasBlocked();
+        RpcKickAfterAttemptWasBlocked(PickAnnouncerClip(AnnouncerKickBlocked));
         TransitionFromKickAfterAttemptToKickOff();
     }
     [Server]
@@ -1164,6 +1174,7 @@ public class GameplayManager : NetworkBehaviour
         // Blocked during the countdown, say by an obstacle: hand out no kicking or blocking controls, and arm no AI.
         if (_isKickAfterResolved || gamePhase != "kick-after-attempt")
             yield break;
+        RpcKickAfterKickIs(PickAnnouncerClip(AnnouncerTheKickIs));
         if (this.is1v1)
         {
             scoringPlayer.RpcActivateKickAfterKickingControls(scoringPlayer.Owner, true);
@@ -1253,6 +1264,11 @@ public class GameplayManager : NetworkBehaviour
         }
     }
     [ObserversRpc]
+    void RpcKickAfterKickIs(int announcerClip)
+    {
+        SoundManager.instance.PlaySound(AnnouncerTheKickIs, announcerClip, 1.0f);
+    }
+    [ObserversRpc]
     void RpcDisableKickAfterTimerUI()
     {
         KickAfterTimerText.gameObject.SetActive(false);
@@ -1312,7 +1328,7 @@ public class GameplayManager : NetworkBehaviour
         _wasKickGoodOrBadSubmitted = true;
         _isKickAfterResolved = true;
         StartCoroutine(WasKickGoodOrBadSubmittedCooldownRoutine());
-        RpcKickAfterWasKickGoodOrBad(isKickGood, isScoringPlayerGrey);
+        RpcKickAfterWasKickGoodOrBad(isKickGood, isScoringPlayerGrey, PickAnnouncerClip(isKickGood ? AnnouncerKickGood : AnnouncerKickNotGood));
         TeamManager.instance.KickAfterAttempts(scoringPlayer.isTeamGrey, isKickGood);
         if (this.isSinglePlayer && !this.is1v1)
         {
@@ -1325,13 +1341,15 @@ public class GameplayManager : NetworkBehaviour
         _wasKickGoodOrBadSubmitted = false;
     }
     [ObserversRpc]
-    void RpcKickAfterWasKickGoodOrBad(bool isKickGood, bool isScoringPlayerGrey)
+    void RpcKickAfterWasKickGoodOrBad(bool isKickGood, bool isScoringPlayerGrey, int announcerClip)
     {
         // in case the kick was good/was blocked thing happen at the same time or one after the other, turn off the kcik was blocked text stuff
         KickAfterWasKickGoodPanel.SetActive(false);
         TheKickWasText.gameObject.SetActive(false);
         KickWasBlockedText.gameObject.SetActive(false);
-        SoundManager.instance.StopSound("kick-blocked");
+        // A result cuts off "the kick is..." if it is still playing.
+        SoundManager.instance.StopSound(AnnouncerTheKickIs);
+        SoundManager.instance.StopSound(AnnouncerKickBlocked);
 
         KickAfterPositionControlsPanel.SetActive(false);
         KickAfterTimerBeforeKickPanel.SetActive(false);
@@ -1342,7 +1360,7 @@ public class GameplayManager : NetworkBehaviour
             KickWasNotGoodText.gameObject.SetActive(false);
             KickWasGoodText.gameObject.SetActive(true);
             KickWasGoodText.GetComponent<TouchDownTextGradient>().ActivateGradient();
-            SoundManager.instance.PlaySound("kick-its-good", 1.0f);
+            SoundManager.instance.PlaySound(AnnouncerKickGood, announcerClip, 1.0f);
             SoundManager.instance.PlaySound("touchdown-cheer", 0.75f);
         }
         else
@@ -1350,7 +1368,7 @@ public class GameplayManager : NetworkBehaviour
             KickWasNotGoodText.gameObject.SetActive(true);
             KickWasGoodText.gameObject.SetActive(false);
             KickWasNotGoodText.GetComponent<TouchDownTextGradient>().SetGreenOrGreyColor(isScoringPlayerGrey);
-            SoundManager.instance.PlaySound("kick-no-good", 1.0f);
+            SoundManager.instance.PlaySound(AnnouncerKickNotGood, announcerClip, 1.0f);
             SoundManager.instance.PlaySound("touchdown-cheer", 0.75f);
         }
     }
@@ -1470,7 +1488,7 @@ public class GameplayManager : NetworkBehaviour
         TransitionFromKickAfterAttemptToKickOff();
         DisableKickAfterPositioningControls();
         DisableKickAfterAttemptControls();
-        RpcKickAfterAttemptWasBlocked();
+        RpcKickAfterAttemptWasBlocked(PickAnnouncerClip(AnnouncerKickBlocked));
         if (this.is1v1)
         {
             TeamManager.instance.BlockedKick(blockingPlayer.isTeamGrey);
@@ -1494,15 +1512,16 @@ public class GameplayManager : NetworkBehaviour
 
     }
     [ObserversRpc]
-    void RpcKickAfterAttemptWasBlocked()
+    void RpcKickAfterAttemptWasBlocked(int announcerClip)
     {
         // incase there is an issue with the kick was blocked/kick was good thing happening at the same time:
         KickAfterWasKickGoodPanel.SetActive(false);
         TheKickWasText.gameObject.SetActive(false);
         KickWasNotGoodText.gameObject.SetActive(false);
         KickWasNotGoodText.gameObject.SetActive(false);
-        SoundManager.instance.StopSound("kick-its-good");
-        SoundManager.instance.StopSound("kick-no-good");
+        SoundManager.instance.StopSound(AnnouncerTheKickIs);
+        SoundManager.instance.StopSound(AnnouncerKickGood);
+        SoundManager.instance.StopSound(AnnouncerKickNotGood);
 
         // now display the kick was blocked stuff
         KickAfterPositionControlsPanel.SetActive(false);
@@ -1510,7 +1529,7 @@ public class GameplayManager : NetworkBehaviour
         KickAfterWasKickGoodPanel.SetActive(true);
         TheKickWasText.gameObject.SetActive(true);
         KickWasBlockedText.gameObject.SetActive(true);
-        SoundManager.instance.PlaySound("kick-blocked", 1.0f);
+        SoundManager.instance.PlaySound(AnnouncerKickBlocked, announcerClip, 1.0f);
         SoundManager.instance.PlaySound("touchdown-cheer", 0.75f);
     }
     [Server]
@@ -1520,7 +1539,7 @@ public class GameplayManager : NetworkBehaviour
         if (forfeitWinner != "")
         {
             winningTeam = forfeitWinner;
-            RpcWinnerOfGameDetermined(winningTeam, true);
+            RpcWinnerOfGameDetermined(winningTeam, true, PickAnnouncerClip(EndOfMatchAnnouncerPool(winningTeam)));
             return;
         }
         if (greenScore > greyScore)
@@ -1549,10 +1568,10 @@ public class GameplayManager : NetworkBehaviour
             winningTeam = "draw";
             //gameWinnersNotified = true;
         }
-        RpcWinnerOfGameDetermined(winningTeam, false);
+        RpcWinnerOfGameDetermined(winningTeam, false, PickAnnouncerClip(EndOfMatchAnnouncerPool(winningTeam)));
     }
     [ObserversRpc]
-    void RpcWinnerOfGameDetermined(string winnerOfGame, bool wasForfeit)
+    void RpcWinnerOfGameDetermined(string winnerOfGame, bool wasForfeit, int announcerClip)
     {
         Debug.Log("RpcWinnerOfGameDetermined: " + winnerOfGame + ", by forfeit? " + wasForfeit.ToString());
         theFinalScoreText.text = "THE FINAL SCORE";
@@ -1590,6 +1609,22 @@ public class GameplayManager : NetworkBehaviour
             gameWinnersNotified = true;
         }
         GameOverScrollPanelObject.GetComponent<ImageAnimation>().UnScrollEndOfGame(winnerOfGame);
+        SoundManager.instance.PlaySound(EndOfMatchAnnouncerPool(winnerOfGame), announcerClip, 1.0f);
+    }
+    private static string EndOfMatchAnnouncerPool(string winnerOfGame)
+    {
+        if (winnerOfGame == "green")
+            return AnnouncerGreenWins;
+        if (winnerOfGame == "grey")
+            return AnnouncerGreyWins;
+        return AnnouncerDraw;
+    }
+    // A random clip index into an announcer pool, for the server to send with the RPC that plays it.
+    private static int PickAnnouncerClip(string pool)
+    {
+        if (SoundManager.instance == null)
+            return 0;
+        return SoundManager.instance.PickRandomClipIndex(pool);
     }
     [Server]
     public void DidWinningGoblinDiveInXtraTimeToEndGame(bool isGoblinGrey)

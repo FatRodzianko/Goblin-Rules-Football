@@ -136,18 +136,19 @@ public class Team : NetworkBehaviour
     [Server]
     public void SendYeehawsToTeammates()
     {
+        // One take for the whole team, so every teammate hears the same yeehaw.
+        int yeehawClip = SoundManager.instance != null ? SoundManager.instance.PickRandomClipIndex("yeehaw") : 0;
         foreach (GamePlayer player in teamPlayers)
         {
-            RpcPlayYeehawSound(player.Owner);
+            RpcPlayYeehawSound(player.Owner, yeehawClip);
         }
     }
     [TargetRpc]
-    void RpcPlayYeehawSound(NetworkConnection target)
+    void RpcPlayYeehawSound(NetworkConnection target, int yeehawClip)
     {
-        Debug.Log("RpcPlayYeehawSound: placeholder until YEEHAW sound is added");
         CowboyScript cowboy = GameObject.FindGameObjectWithTag("cowboy").GetComponent<CowboyScript>();
         cowboy.ActivateYeehawText();
-        SoundManager.instance.PlaySound("yeehaw", 1.0f);
+        SoundManager.instance.PlaySound("yeehaw", yeehawClip, 1.0f);
     }
     void HandlePossessionPoints(float oldValue, float newValue)
     {

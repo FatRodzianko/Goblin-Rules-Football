@@ -245,12 +245,6 @@ MonoBehaviour:
     pitch: 1
     isLooping: 0
     source: {fileID: 0}
-  - name: kick-blocked
-    clip: {fileID: 8300000, guid: da46160e890bf01409a898b6d283f548, type: 3}
-    volume: 1
-    pitch: 1
-    isLooping: 0
-    source: {fileID: 0}
   - name: ui-click
     clip: {fileID: 8300000, guid: de62a5c5ab824fb4fb8f2838f64990a2, type: 3}
     volume: 1
@@ -444,3 +438,73 @@ MonoBehaviour:
     isLooping: 0
     source: {fileID: 0}
   _titleMusicClip: music-frail-noise
+  _soundPools:
+  - name: touchdown-touchdown
+    clips:
+    - {fileID: 8300000, guid: d39cca2a6cfc68a4d98ae843190809bd, type: 3}
+    - {fileID: 8300000, guid: 65685372fc34a8045a9854d94f88a048, type: 3}
+    - {fileID: 8300000, guid: f131dda7955fa094d9a2c7367f093352, type: 3}
+    level: 0.66
+  - name: kick-its-good
+    clips:
+    - {fileID: 8300000, guid: 3216e3e6b5db83949b0859af6c69327d, type: 3}
+    - {fileID: 8300000, guid: 57b82d66213e24f49bdd4011ecc9331c, type: 3}
+    - {fileID: 8300000, guid: b88ba24b97805b8478b1a5deb00bc8f2, type: 3}
+    level: 0.66
+  - name: kick-no-good
+    clips:
+    - {fileID: 8300000, guid: 22599f0448de1e546994c57b1bceb226, type: 3}
+    - {fileID: 8300000, guid: bdd1ab081f96463429800e4ebb0bf742, type: 3}
+    - {fileID: 8300000, guid: cb69f62bdd789354eb84caca1ad92756, type: 3}
+    level: 0.66
+  - name: yeehaw
+    clips:
+    - {fileID: 8300000, guid: a94433314918d9446a34271c7417be68, type: 3}
+    - {fileID: 8300000, guid: 4f136ff3e24bdc741a30dbe303320742, type: 3}
+    - {fileID: 8300000, guid: 9e8413bf9b0e27d42b4dee8ef765620a, type: 3}
+    - {fileID: 8300000, guid: 44b3b488d206c7a4a9b8af0a576ce151, type: 3}
+    level: 0.66
+  - name: kick-the-kick-is
+    clips:
+    - {fileID: 8300000, guid: a9d33476afe19bc4ab856c651a2b678f, type: 3}
+    - {fileID: 8300000, guid: 3a593b6f60047b44396a5da4b36a7646, type: 3}
+    - {fileID: 8300000, guid: 064fe00c6617f7c4aa28abf0c2113df0, type: 3}
+    - {fileID: 8300000, guid: 42ae3ffd1b204b34da260d86635e6adc, type: 3}
+    - {fileID: 8300000, guid: 280d7caa9b44e784da81cd7a4f983710, type: 3}
+    - {fileID: 8300000, guid: bc1230cca62f84848965640c42253b06, type: 3}
+    - {fileID: 8300000, guid: 1e0db128edfc76242a2829dda09cede1, type: 3}
+    level: 0.66
+  - name: kick-good
+    clips:
+    - {fileID: 8300000, guid: 2a6e6a1a38b463e4e9865a0fe95ea44c, type: 3}
+    - {fileID: 8300000, guid: bf12e098a2879ad47bb2c37736e568cf, type: 3}
+    - {fileID: 8300000, guid: b98d90f4fda56554790df797faa55a0f, type: 3}
+    level: 0.66
+  - name: kick-not-good
+    clips:
+    - {fileID: 8300000, guid: 7a3abfa96f9a24542aa60e33f7f7bf51, type: 3}
+    - {fileID: 8300000, guid: c0b085894a9c93342b6c2075099fb9ed, type: 3}
+    level: 0.66
+  - name: kick-blocked
+    clips:
+    - {fileID: 8300000, guid: ae7aecb36693b9a4eb2e928ecdbf35d2, type: 3}
+    - {fileID: 8300000, guid: 98fb5e9621fe2924e918bc25622b1de6, type: 3}
+    - {fileID: 8300000, guid: fcc494110db28974f825388982f375b3, type: 3}
+    level: 0.66
+  - name: game-green-wins
+    clips:
+    - {fileID: 8300000, guid: 6548f8eab71864a458e4b4164c8bd80e, type: 3}
+    - {fileID: 8300000, guid: ea7b0b320eb22004e8539844f959e80b, type: 3}
+    - {fileID: 8300000, guid: 42a19145c94ee7b40816f128f9acdea4, type: 3}
+    level: 0.66
+  - name: game-grey-wins
+    clips:
+    - {fileID: 8300000, guid: fe4947efaa0073b4697b0bdb2c3e969e, type: 3}
+    - {fileID: 8300000, guid: b44fbeca43f49e348bc987a47c1d3378, type: 3}
+    - {fileID: 8300000, guid: 760d9934c6429bc45b04701cf8d56d6d, type: 3}
+    level: 0.66
+  - name: game-draw
+    clips:
+    - {fileID: 8300000, guid: 6207677a737c508468dd12c5d8e55396, type: 3}
+    - {fileID: 8300000, guid: 25d71817769f07143bf8809ce6f9f954, type: 3}
+    level: 0.66

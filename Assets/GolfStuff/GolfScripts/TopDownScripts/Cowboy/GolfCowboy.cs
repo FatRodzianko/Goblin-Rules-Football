@@ -304,7 +304,7 @@ public class GolfCowboy : NetworkBehaviour
             return;
 
         _seenBy.Add(golfer.ObjectId);
-        RpcYeehaw();
+        RpcYeehaw(SoundManager.instance != null ? SoundManager.instance.PickRandomClipIndex("yeehaw") : 0);
         TargetYeehawGiven(sender);
     }
     #endregion
@@ -377,7 +377,7 @@ public class GolfCowboy : NetworkBehaviour
     }
 
     [ObserversRpc]
-    private void RpcYeehaw()
+    private void RpcYeehaw(int yeehawClip)
     {
         if (_yeehawText != null && !_yeehawText.activeInHierarchy)
         {
@@ -386,7 +386,7 @@ public class GolfCowboy : NetworkBehaviour
                 _yeehawGradient.ActivateYeehawGradient();
         }
         if (SoundManager.instance != null)
-            SoundManager.instance.PlaySound("yeehaw", 1.0f);
+            SoundManager.instance.PlaySound("yeehaw", yeehawClip, 1.0f);
     }
 
     [TargetRpc]

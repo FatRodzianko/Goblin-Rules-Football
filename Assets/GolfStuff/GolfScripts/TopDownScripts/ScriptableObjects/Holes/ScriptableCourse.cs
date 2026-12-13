@@ -38,4 +38,14 @@ public class ScriptableCourse : ScriptableObject
     public string AddressablePath;
     public bool IsCustomCourse = false;
     public ulong WorkshopID;
+
+    // The map maker CourseId of the JSON this course was imported from, set only by the official
+    // course importer. A re-import updates the course carrying the same id and refuses to touch
+    // any other, so a map maker course named like a built-in one can never overwrite it.
+    [SerializeField] private string _importedFromCourseId;
+    public string ImportedFromCourseId => _importedFromCourseId;
+    public void SetImportedFromCourseId(string courseId)
+    {
+        _importedFromCourseId = courseId;
+    }
 }

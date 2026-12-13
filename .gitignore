@@ -14,6 +14,15 @@
 # Never ignore Asset meta data
 !/[Aa]ssets/**/*.meta
 
+# Kept out of the public repo: Asset Store content and reference images of other people's work.
+# These come after the .meta rule so the folders' own .meta files stay ignored too.
+/[Aa]ssets/Fantasy Wooden GUI  Free/
+/[Aa]ssets/Fantasy Wooden GUI  Free.meta
+/[Aa]ssets/Sprites/**/[Rr]eference-images/
+/[Aa]ssets/Sprites/**/[Rr]eference-images.meta
+/[Aa]ssets/Sprites/**/ReferenceImages/
+/[Aa]ssets/Sprites/**/ReferenceImages.meta
+
 # Uncomment this line if you wish to ignore the asset store tools plugin
 # /[Aa]ssets/AssetStoreTools*
 

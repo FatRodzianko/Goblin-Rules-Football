@@ -30,6 +30,9 @@ public class SettingsPanel : MonoBehaviour
     private const float DefaultSfxVolume = -21f;
     private const float DefaultMusicVolume = -21f;
 
+    // The sound the old in-game settings menu plays as a volume sample.
+    private const string VolumeSampleSound = "bottle-break";
+
     [SerializeField] private DisplaySettings _display;
     [SerializeField] private AudioMixer _mixer;
 
@@ -49,6 +52,9 @@ public class SettingsPanel : MonoBehaviour
     [SerializeField] private GameObject _confirmPrompt;
     [SerializeField] private TextMeshProUGUI _confirmText;
 
+    private SliderReleaseNotifier _masterRelease;
+    private SliderReleaseNotifier _sfxRelease;
+
     private void Awake()
     {
         if (_confirmPrompt != null)
@@ -60,6 +66,8 @@ public class SettingsPanel : MonoBehaviour
             _sfxVolume.onValueChanged.AddListener(OnSfxVolumeChanged);
         if (_musicVolume != null)
             _musicVolume.onValueChanged.AddListener(OnMusicVolumeChanged);
+        _masterRelease = WatchRelease(_masterVolume);
+        _sfxRelease = WatchRelease(_sfxVolume);
         if (_crtEffect != null)
             _crtEffect.onValueChanged.AddListener(OnCrtChanged);
         if (_gamepadUi != null)
@@ -88,6 +96,10 @@ public class SettingsPanel : MonoBehaviour
             _sfxVolume.onValueChanged.RemoveListener(OnSfxVolumeChanged);
         if (_musicVolume != null)
             _musicVolume.onValueChanged.RemoveListener(OnMusicVolumeChanged);
+        if (_masterRelease != null)
+            _masterRelease.Released -= PlayVolumeSample;
+        if (_sfxRelease != null)
+            _sfxRelease.Released -= PlayVolumeSample;
         if (_crtEffect != null)
             _crtEffect.onValueChanged.RemoveListener(OnCrtChanged);
         if (_gamepadUi != null)
@@ -226,8 +238,17 @@ public class SettingsPanel : MonoBehaviour
         ShowDisplayRows();
     }
 
-    private void OnMasterVolumeChanged(float value) { ApplyVolume(MasterMixerParam, value); }
-    private void OnSfxVolumeChanged(float value) { ApplyVolume(SfxMixerParam, value); }
+    private void OnMasterVolumeChanged(float value)
+    {
+        ApplyVolume(MasterMixerParam, value);
+        PlayVolumeSampleUnlessHeld(_masterRelease);
+    }
+
+    private void OnSfxVolumeChanged(float value)
+    {
+        ApplyVolume(SfxMixerParam, value);
+        PlayVolumeSampleUnlessHeld(_sfxRelease);
+    }
     private void OnMusicVolumeChanged(float value) { ApplyVolume(MusicMixerParam, value); }
     private void OnCrtChanged(bool value) { ApplyCrt(value); }
     private void OnGamepadUiChanged(bool value) { ApplyGamepadUi(value); }
@@ -244,6 +265,33 @@ public class SettingsPanel : MonoBehaviour
             slider.SetValueWithoutNotify(value);
         }
         ApplyVolume(mixerParam, value);
+    }
+
+    // A mouse drag changes the value every frame, so it plays the sample once on release instead. A keyboard or
+    // gamepad step has no release and plays it at once.
+    private SliderReleaseNotifier WatchRelease(Slider slider)
+    {
+        if (slider == null)
+            return null;
+        SliderReleaseNotifier notifier = slider.gameObject.AddComponent<SliderReleaseNotifier>();
+        notifier.Released += PlayVolumeSample;
+        return notifier;
+    }
+
+    private void PlayVolumeSampleUnlessHeld(SliderReleaseNotifier release)
+    {
+        if (release != null && release.IsHeld)
+            return;
+        PlayVolumeSample();
+    }
+
+    // Restarts the sample rather than layering it, so holding an arrow key doesn't stack copies.
+    private void PlayVolumeSample()
+    {
+        if (SoundManager.instance == null)
+            return;
+        SoundManager.instance.StopSound(VolumeSampleSound);
+        SoundManager.instance.PlaySound(VolumeSampleSound, 1.0f);
     }
 
     private void ApplyVolume(string mixerParam, float value)

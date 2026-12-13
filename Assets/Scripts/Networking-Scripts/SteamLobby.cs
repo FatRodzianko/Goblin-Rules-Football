@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using FishNet.Managing;
 using FishNet.Managing.Scened;
@@ -79,7 +80,9 @@ public class SteamLobby : MonoBehaviour
 
         if (!SteamManager.Initialized) { return; }
 
-        lobbyCreated = Callback<LobbyCreated_t>.Create(OnLobbyCreated);
+        ForceSteamRelay();
+
+        lobbyCreated =Callback<LobbyCreated_t>.Create(OnLobbyCreated);
         gameLobbyJoinRequested = Callback<GameLobbyJoinRequested_t>.Create(OnGameLobbyJoinRequested);
         lobbyEntered = Callback<LobbyEnter_t>.Create(OnLobbyEntered);
         Callback_lobbyList = Callback<LobbyMatchList_t>.Create(OnGetLobbiesList);
@@ -92,6 +95,29 @@ public class SteamLobby : MonoBehaviour
         _networkManager.ServerManager.OnServerConnectionState -= ServerManager_OnServerConnectionState;
         _networkManager.ClientManager.OnClientConnectionState -= ClientManager_OnClientConnectionState;
         _networkManager.SceneManager.OnLoadEnd -= SceneManager_OnLoadEnd;
+    }
+    // Every Steam connection goes through Valve's relay, so players never learn each other's IP addresses, whatever their
+    // own Steam Networking setting says. A global value is the default for every connection created after it, so it covers
+    // the host's listen socket and every client's connection without passing options to FishySteamworks. It must be set
+    // before the first host or join.
+    static void ForceSteamRelay()
+    {
+        GCHandle iceDisabled = GCHandle.Alloc(Constants.k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_Disable, GCHandleType.Pinned);
+        try
+        {
+            bool isSet = SteamNetworkingUtils.SetConfigValue(
+                ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_P2P_Transport_ICE_Enable,
+                ESteamNetworkingConfigScope.k_ESteamNetworkingConfig_Global,
+                IntPtr.Zero,
+                ESteamNetworkingConfigDataType.k_ESteamNetworkingConfig_Int32,
+                iceDisabled.AddrOfPinnedObject());
+            if (!isSet)
+                Debug.LogWarning("SteamLobby: couldn't force Steam's relay, so players may connect directly and see each other's IP addresses.");
+        }
+        finally
+        {
+            iceDisabled.Free();
+        }
     }
     bool IsSteamReady()
     {

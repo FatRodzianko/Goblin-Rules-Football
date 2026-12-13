@@ -11,6 +11,9 @@ public class SoundManager : MonoBehaviour
     public AudioMixerGroup mixerGroup;
     public Sound[] sounds;
     [SerializeField] string _titleMusicClip;
+    // A pool holds several clips of one sound and takes the place of the entry in sounds with the same name.
+    [SerializeField] private SoundPool[] _soundPools;
+    private readonly Dictionary<string, SoundPool> _poolsByName = new Dictionary<string, SoundPool>();
     //[SerializeField] AudioSource audioSource;
     private void Awake()
     {
@@ -28,6 +31,15 @@ public class SoundManager : MonoBehaviour
             s.source.loop = s.isLooping;
 
         }
+        foreach (SoundPool pool in _soundPools)
+        {
+            if (pool.clips == null || pool.clips.Length == 0)
+                continue;
+            pool.source = gameObject.AddComponent<AudioSource>();
+            pool.source.outputAudioMixerGroup = mixerGroup;
+            pool.source.playOnAwake = false;
+            _poolsByName[pool.name] = pool;
+        }
     }
     void MakeInstance()
     {
@@ -36,8 +48,14 @@ public class SoundManager : MonoBehaviour
         else
             Destroy(gameObject);
     }
+    // A pooled sound plays a random take.
     public void PlaySound(string name, float volume)
     {
+        if (_poolsByName.TryGetValue(name, out SoundPool pool))
+        {
+            PlayPoolClip(pool, UnityEngine.Random.Range(0, pool.clips.Length), volume);
+            return;
+        }
         //Debug.Log("PlaySound: " + name + ":" + volume.ToString());
         Sound s = Array.Find(sounds, sound => sound.name == name);
         if (s == null)
@@ -56,8 +74,44 @@ public class SoundManager : MonoBehaviour
         else
             s.source.PlayOneShot(s.clip, volume);
     }
+    // Plays take clipIndex of a pooled sound, wrapped to the pool's size, so every machine given the same index plays the
+    // same take. A sound with no pool plays as usual.
+    public void PlaySound(string name, int clipIndex, float volume)
+    {
+        if (!_poolsByName.TryGetValue(name, out SoundPool pool))
+        {
+            PlaySound(name, volume);
+            return;
+        }
+        PlayPoolClip(pool, clipIndex, volume);
+    }
+    // A random take of a pooled sound, for the server to pick once and send to every client. 0 when name has no pool.
+    public int PickRandomClipIndex(string name)
+    {
+        if (!_poolsByName.TryGetValue(name, out SoundPool pool))
+            return 0;
+        return UnityEngine.Random.Range(0, pool.clips.Length);
+    }
+    private void PlayPoolClip(SoundPool pool, int clipIndex, float volume)
+    {
+        // Same teardown case as for a plain sound in PlaySound.
+        if (pool.source == null)
+            return;
+        if (!pool.source.enabled)
+            pool.source.enabled = true;
+        int count = pool.clips.Length;
+        AudioClip clip = pool.clips[((clipIndex % count) + count) % count];
+        // Matches a plain non-looping sound, whose source volume is set as well as the one-shot's scale.
+        pool.source.volume = volume;
+        pool.source.PlayOneShot(clip, volume * pool.level);
+    }
     public void StopSound(string name)
     {
+        if (_poolsByName.TryGetValue(name, out SoundPool pool) && pool.source != null)
+        {
+            pool.source.Stop();
+            pool.source.enabled = false;
+        }
         Sound s = Array.Find(sounds, sound => sound.name == name);
         if (s == null)
             return;

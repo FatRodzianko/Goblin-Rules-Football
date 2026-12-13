@@ -20,9 +20,7 @@ public class CustomGolfCourseLoader : SingletonInstance<CustomGolfCourseLoader>
     [Header("All Available Courses")]
     [SerializeField] AvailableCourses _allAvailableCourses;
 
-    // Tilebase mapping for loading custom courses
-    Dictionary<TileBase, MapMakerGroundTileBase> _tileBaseToMapMakerObject = new Dictionary<TileBase, MapMakerGroundTileBase>();
-    Dictionary<string, TileBase> _guidToTileBase = new Dictionary<string, TileBase>();
+    CourseDataConverter _courseDataConverter;
 
     public bool HaveCustomCoursesBeenLoaded
     {
@@ -47,7 +45,7 @@ public class CustomGolfCourseLoader : SingletonInstance<CustomGolfCourseLoader>
     protected override void Awake()
     {
         base.Awake();
-        InitTileReferences();
+        _courseDataConverter = new CourseDataConverter();
     }
     private void Start()
     {
@@ -64,21 +62,6 @@ public class CustomGolfCourseLoader : SingletonInstance<CustomGolfCourseLoader>
         if (TitleScene.Is(next.name))
         {
             GetAllAvailableCourses(true);
-        }
-    }
-    void InitTileReferences()
-    {
-        MapMakerGroundTileBase[] mapMakerTiles = Resources.LoadAll<MapMakerGroundTileBase>("MapMakerGolf/GroundTileScriptables");
-        foreach (MapMakerGroundTileBase tile in mapMakerTiles)
-        {
-            if (_tileBaseToMapMakerObject.ContainsKey(tile.TileBase))
-            {
-                Debug.LogError("InitTileReferences: Tilebase: " + tile.TileBase.name + " is already in use by: " + _tileBaseToMapMakerObject[tile.TileBase].name);
-                continue;
-            }
-            _tileBaseToMapMakerObject.Add(tile.TileBase, tile);
-            _guidToTileBase.Add(tile.Guid, tile.TileBase);
-
         }
     }
     public void GetAllAvailableCourses(bool forceRecheck = false)
@@ -193,7 +176,7 @@ public class CustomGolfCourseLoader : SingletonInstance<CustomGolfCourseLoader>
             if (course.HolesInCourse.Any(x => x.IsHoleCompleted == true))
             {
                 Debug.Log("AddValidCoursesToCustomCourseList: Course with  with ID of: " + course.CourseId + " named: " + course.CourseName + " and has " + course.HolesInCourse.Count + " number of holes.");
-                ScriptableCourse newCustomCourse = new ScriptableCourse();
+                ScriptableCourse newCustomCourse = ScriptableObject.CreateInstance<ScriptableCourse>();
                 newCustomCourse.id = course.CourseId;
                 // don't add a course that has already been added?
 
@@ -212,15 +195,7 @@ public class CustomGolfCourseLoader : SingletonInstance<CustomGolfCourseLoader>
                 // Drawn with TextMeshPro, and this one came out of somebody else's file
                 newCustomCourse.CourseName = CustomCourseLimits.SanitizeCourseName(course.CourseName);
 
-                List<ScriptableHole> holesInCustomCourse = new List<ScriptableHole>();
-                foreach (HoleData holeData in course.HolesInCourse)
-                {
-                    if (!holeData.IsHoleCompleted)
-                        continue;
-
-                    holesInCustomCourse.Add(ParseHoleDataIntoScriptableHole(holeData, course.CourseName));
-                }
-                newCustomCourse.HolesInCourse = holesInCustomCourse.ToArray();
+                newCustomCourse.HolesInCourse = _courseDataConverter.ConvertCompletedHoles(course).ToArray();
                 newCustomCourse.IsCustomCourse = true;
                 newCustomCourse.WorkshopID = course.WorkshopPublishedItemID;
                 _customCourses.Add(newCustomCourse);
@@ -246,7 +221,7 @@ public class CustomGolfCourseLoader : SingletonInstance<CustomGolfCourseLoader>
         tempCourse.CourseName = courseName;
         tempCourse.IsCustomCourse = true;
         tempCourse.WorkshopID = 0;
-        tempCourse.HolesInCourse = new ScriptableHole[] { ParseHoleDataIntoScriptableHole(hole, courseName) };
+        tempCourse.HolesInCourse = new ScriptableHole[] { _courseDataConverter.ConvertHole(hole, courseName) };
 
         _allAvailableCourses.Courses.Add(tempCourse);
         Debug.Log("RegisterTemporaryCourse: added temporary course " + courseName + " with id: " + courseId);
@@ -259,266 +234,6 @@ public class CustomGolfCourseLoader : SingletonInstance<CustomGolfCourseLoader>
 
         _allAvailableCourses.Courses.RemoveAll(x => x != null && x.id == courseId);
         _customCourses.RemoveAll(x => x != null && x.id == courseId);
-    }
-    ScriptableHole ParseHoleDataIntoScriptableHole(HoleData holeData, string courseName)
-    {
-        ScriptableHole newHole = new ScriptableHole();
-
-        // Set hole data that is saved easily?
-        newHole.HoleIndex = holeData.HoleIndex;
-        newHole.CourseName = courseName;
-        newHole.HolePar = holeData.HolePar;
-        newHole.HolePositions = ShiftListOfPostions(new List<Vector3> { holeData.HolePosition }) ;
-        //newHole.TeeOffLocation = holeData.TeeOffLocation;
-        newHole.TeeOffLocation = new Vector3(holeData.TeeOffLocation.x + 0.5f, holeData.TeeOffLocation.y + 0.5f, 0f);
-        //newHole.TeeMarkerPositions = holeData.TeeOffMarkerPositions;
-        newHole.TeeMarkerPositions = ShiftListOfPostions(holeData.TeeOffMarkerPositions);
-        newHole.PolygonPoints = holeData.PolygonPoints;
-        newHole.ZoomedOutPos = holeData.ZoomOutPosition;
-        newHole.CameraZoomValue = 11f; // hard coded for now since the map maker doesn't set this (yet, hopefully)
-
-        newHole.CourseAimPoints = GetCourseAimPoints(holeData.CourseAimPoints, holeData.HolePosition).ToArray();
-        newHole.TeeOffAimPoint = newHole.CourseAimPoints[0];
-
-        newHole.Tubes = new List<SavedTube>();
-        newHole.MiniGolfPipes = new List<SavedMiniGolfPipe>();
-
-        newHole.IsTeeOffChallenge = false;
-        newHole.ClubToUse = "";
-        //newHole.IsMiniGolf = false;
-        newHole.IsMiniGolf = holeData.IsMiniGolf;
-
-        newHole.CameraBoundingBoxPos = Vector3.zero;
-
-        // go through all tilemap data in the hole data and set tile positions appropriately
-        InitializeHoleSavedTileLists(newHole);
-        ParseTileMapDataToSavedTilesAndSavedStuff(newHole, holeData.HoleTileMapData);
-        return newHole;
-    }
-    List<Vector3> ShiftListOfPostions(List<Vector3> markerPositions)
-    {
-        List<Vector3> shiftedPositions = new List<Vector3>();
-        foreach (Vector3 pos in markerPositions)
-        {
-            Vector3 shifted = new Vector3(pos.x + 0.5f, pos.y + 0.5f, 0f);
-            shiftedPositions.Add(shifted);
-        }
-        return shiftedPositions;
-    }
-    Vector3 ShiftSinglePosition(Vector3 position)
-    {
-        return new Vector3(position.x + 0.5f, position.y + 0.5f, 0f);
-    }
-    List<Vector3> GetCourseAimPoints(Vector3[] aimPoints, Vector3 holePosition)
-    {
-        List<Vector3> newAimpoints = new List<Vector3>();
-
-        // A hole with no aim points has a null array, not an empty one. Reading one back from a
-        // file hides that, because JsonUtility writes null arrays as [], but a hole handed straight
-        // over in memory - which is what drop-in does - keeps the null.
-        if (aimPoints != null && aimPoints.Length > 0)
-        {
-            for (int i = 0; i < aimPoints.Length; i++)
-            {
-                // Shifted to the middle of the cell, like the tee off location, the tee markers and
-                // the hole. A saved aim point is a cell coordinate, so without this an aim lands on
-                // the corner where four tiles meet instead of on the object standing there - most
-                // visibly for the last aim point, which is the hole.
-                Vector3 shiftedAimPoint = ShiftSinglePosition(aimPoints[i]);
-                if (newAimpoints.Contains(shiftedAimPoint))
-                    continue;
-
-                newAimpoints.Add(shiftedAimPoint);
-            }
-        }
-
-        Vector3 shiftedHolePosition = ShiftSinglePosition(holePosition);
-        if (!newAimpoints.Contains(shiftedHolePosition))
-        {
-            newAimpoints.Add(shiftedHolePosition);
-        }
-
-        return newAimpoints;
-    }
-    void InitializeHoleSavedTileLists(ScriptableHole hole)
-    {
-        hole.GreenTiles = new List<SavedTile>();
-        hole.FairwayTiles = new List<SavedTile>();
-        hole.RoughTiles = new List<SavedTile>();
-        hole.DeepRoughTiles = new List<SavedTile>();
-        hole.SandTrapTiles = new List<SavedTile>();
-        hole.WaterTrapTiles = new List<SavedTile>();
-        hole.EdgesTiles = new List<SavedTile>();
-        hole.DirectionTiles = new List<SavedTile>();
-        hole.MiniGolfWallTiles = new List<SavedTile>();
-
-        // Only ever filled in when the hole has something on its Object tilemap, and the game walks
-        // all three whether it does or not. Every saved course happened to have at least one
-        // object, so a hole with none - a new one, or one being tested from the map maker - left
-        // these null and broke loading.
-        hole.SavedObstacles = new List<SavedObstacle>();
-        hole.Statues = new List<SavedStatue>();
-        hole.BalloonPowerUps = new List<SavedBalloonPowerUp>();
-    }
-    void ParseTileMapDataToSavedTilesAndSavedStuff(ScriptableHole hole, List<TilemapData> tileMapData)
-    {
-        foreach (TilemapData mapData in tileMapData)
-        {
-            if (mapData.tiles != null && mapData.tiles.Count > 0)
-            {
-                if (mapData.key == "Green")
-                {
-                    hole.GreenTiles = ConvertTileInfoToSavedTile(mapData.tiles);
-                }
-                else if (mapData.key == "Fairway")
-                {
-                    hole.FairwayTiles = ConvertTileInfoToSavedTile(mapData.tiles);
-                }
-                else if (mapData.key == "Rough")
-                {
-                    hole.RoughTiles = ConvertTileInfoToSavedTile(mapData.tiles);
-                }
-                else if (mapData.key == "Sand")
-                {
-                    hole.SandTrapTiles = ConvertTileInfoToSavedTile(mapData.tiles);
-                }
-                else if (mapData.key == "Water")
-                {
-                    hole.WaterTrapTiles = ConvertTileInfoToSavedTile(mapData.tiles);
-                }
-                else if (mapData.key == "DirectionTiles")
-                {
-                    hole.DirectionTiles = ConvertTileInfoToSavedTile(mapData.tiles);
-                }
-                else if (mapData.key == "MiniGolfWalls")
-                {
-                    hole.MiniGolfWallTiles = ConvertTileInfoToSavedTile(mapData.tiles);
-                }
-                else if (mapData.key == "Object")
-                {
-                    GetObstaclesAndOthersFromTileInfo(hole, mapData.tiles);
-                }
-            }
-        }
-    }
-    List<SavedTile> ConvertTileInfoToSavedTile(List<TileInfo> tiles)
-    {
-        List<SavedTile> newSavedTiles = new List<SavedTile>();
-
-        int skippedTiles = 0;
-        int outOfRangeTiles = 0;
-
-        if (tiles.Count > 0)
-        {
-            foreach (TileInfo tile in tiles)
-            {
-                // A course can name a tile this build doesn't have: an older save, or a workshop
-                // course from a different version. Skip that tile rather than throw, which would
-                // abandon the whole list of custom courses.
-                if (!_guidToTileBase.ContainsKey(tile.GuidForTile))
-                {
-                    skippedTiles++;
-                    continue;
-                }
-
-                // A tile far outside the playable area makes the tilemap allocate storage covering
-                // the whole distance to it, which hangs the game on a file from anybody else.
-                if (!CustomCourseLimits.IsTilePositionInRange(tile.position))
-                {
-                    outOfRangeTiles++;
-                    continue;
-                }
-
-                SavedTile newTile = new SavedTile();
-                newTile.TilePos = tile.position;
-                newTile.MyTile = _guidToTileBase[tile.GuidForTile];
-                newSavedTiles.Add(newTile);
-
-                if (newSavedTiles.Count >= CustomCourseLimits.MaxTilesPerTileMap)
-                {
-                    Debug.LogWarning("ConvertTileInfoToSavedTile: stopping at the limit of " + CustomCourseLimits.MaxTilesPerTileMap + " tiles for one tilemap.");
-                    break;
-                }
-            }
-        }
-
-        if (skippedTiles > 0)
-            Debug.LogWarning("ConvertTileInfoToSavedTile: skipped " + skippedTiles + " tile(s) whose guid is not in this build.");
-        if (outOfRangeTiles > 0)
-            Debug.LogWarning("ConvertTileInfoToSavedTile: skipped " + outOfRangeTiles + " tile(s) placed outside the allowed cell range.");
-
-
-
-        return newSavedTiles;
-    }
-    void GetObstaclesAndOthersFromTileInfo(ScriptableHole hole, List<TileInfo> tiles)
-    {
-        List<SavedObstacle> obstacles = new List<SavedObstacle>();
-        List<SavedStatue> statues = new List<SavedStatue>();
-        List<SavedBalloonPowerUp> balloonPowerUps = new List<SavedBalloonPowerUp>();
-
-        if (tiles.Count > 0)
-        {
-            foreach (TileInfo tile in tiles)
-            {
-                if (_guidToTileBase.ContainsKey(tile.GuidForTile))
-                {
-                    TileBase tileBase = _guidToTileBase[tile.GuidForTile];
-                    if (_tileBaseToMapMakerObject.ContainsKey(tileBase))
-                    {
-                        MapMakerGroundTileBase mapMakerGroundTileBase = _tileBaseToMapMakerObject[tileBase];
-                        if (mapMakerGroundTileBase.GetType() == typeof(MapMakerObstacle))
-                        {
-                            MapMakerObstacle mapMakerObstacle = (MapMakerObstacle)mapMakerGroundTileBase;
-
-                            if (mapMakerObstacle.ObstacleType == ObstacleType.StatueGoodWeather)
-                            {
-                                SavedStatue newStatue = new SavedStatue();
-                                //newStatue.StatuePosition = tile.position;
-                                newStatue.StatuePosition = ShiftSinglePosition(tile.position);
-                                newStatue.StatueType = "good-weather";
-                                newStatue.StatueScriptableObstacle = mapMakerObstacle.ScriptableObstacle;
-                                statues.Add(newStatue);
-                                //hole.Statues.Add(newStatue);
-                            }
-                            else if (mapMakerObstacle.ObstacleType == ObstacleType.StatueBadWeather)
-                            {
-                                SavedStatue newStatue = new SavedStatue();
-                                //newStatue.StatuePosition = tile.position;
-                                newStatue.StatuePosition = ShiftSinglePosition(tile.position);
-                                newStatue.StatueType = "bad-weather";
-                                newStatue.StatueScriptableObstacle = mapMakerObstacle.ScriptableObstacle;
-                                statues.Add(newStatue);
-                                //hole.Statues.Add(newStatue);
-                            }
-                            else if (mapMakerObstacle.ObstacleType == ObstacleType.BalloonPowerUp)
-                            {
-                                SavedBalloonPowerUp balloon = new SavedBalloonPowerUp();
-                                //balloon.BalloonPosition = tile.position;
-                                balloon.BalloonPosition = ShiftSinglePosition(tile.position);
-                                balloon.BalloonHeight = "";
-                                balloon.BalloonScriptableObstacle = mapMakerObstacle.ScriptableObstacle;
-                                balloonPowerUps.Add(balloon);
-                                //hole.BalloonPowerUps.Add(balloon);
-                            }
-                            else if (mapMakerObstacle.ObstacleType == ObstacleType.Tree)
-                            {
-                                SavedObstacle obstacle = new SavedObstacle();
-                                //obstacle.ObstaclePos = tile.position;
-                                obstacle.ObstaclePos = ShiftSinglePosition(tile.position);
-                                obstacle.ObstacleScriptableObject = mapMakerObstacle.ScriptableObstacle;
-                                obstacles.Add(obstacle);
-                                //hole.SavedObstacles.Add(obstacle);
-                            }
-                        }
-                    }
-                }
-                
-            }
-        }
-        hole.SavedObstacles = obstacles;
-        hole.Statues = statues;
-        hole.BalloonPowerUps = balloonPowerUps;
     }
     public void DownloadNewCourse(ulong courseWorkshopID)
     {
